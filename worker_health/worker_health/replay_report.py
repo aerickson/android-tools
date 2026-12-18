@@ -2,7 +2,7 @@
 
 import tempfile
 import threading
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from worker_health.replay_permissions import write_suggestions
@@ -15,7 +15,7 @@ class ReplayReport:
         self.lock = threading.Lock()
         self.finished = False
         self.latest = {}
-        invocation_started = datetime.now(UTC).isoformat()
+        invocation_started = datetime.now(timezone.utc).isoformat()
         session = getattr(args, "session_info", None)
         if session is None and not args.report:
             session = create_session(args.from_pool, args.queue)
@@ -59,7 +59,7 @@ class ReplayReport:
         report = {
             **self.base,
             **data,
-            "reported_at": datetime.now(UTC).isoformat(),
+            "reported_at": datetime.now(timezone.utc).isoformat(),
             "invocation_started_at": self.base["invocation_started_at"],
             "sampled_at": data.get("sampled_at", self.latest.get("sampled_at")),
             "exit_reason": exit_reason,

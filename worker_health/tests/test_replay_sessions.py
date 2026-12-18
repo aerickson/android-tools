@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -12,7 +12,11 @@ from worker_health import replay_sessions as sessions
 
 SOURCE = "releng-hardware/source"
 DESTINATION = "releng-hardware/destination"
-NOW = datetime(2026, 11, 6, 19, tzinfo=UTC)
+NOW = datetime(2026, 11, 6, 19, tzinfo=timezone.utc)
+
+
+def test_timestamp_accepts_utc_z_suffix():
+    assert sessions.timestamp("2026-11-06T19:00:00Z") == NOW
 
 
 @pytest.fixture(autouse=True)

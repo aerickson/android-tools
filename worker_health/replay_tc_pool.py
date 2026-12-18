@@ -7,7 +7,7 @@ import logging
 import sqlite3
 import sys
 import threading
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import taskcluster
@@ -360,7 +360,7 @@ def run_controller(args, console, stop=None, publish=None):
                         controller.refresh_view()
                     data = controller.report()
                     if not failed:
-                        data["sampled_at"] = datetime.now(UTC).isoformat()
+                        data["sampled_at"] = datetime.now(timezone.utc).isoformat()
                         controller.sampled_at = data["sampled_at"]
                     report.write(data)
                     if session:

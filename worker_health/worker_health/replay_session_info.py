@@ -1,7 +1,7 @@
 """Display metadata and reproducible commands for the current replay session."""
 
 import shlex
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -16,7 +16,11 @@ def started_label(args, snapshot):
     if not value:
         return "unknown"
     try:
-        return datetime.fromisoformat(value).astimezone(UTC).strftime("%b %d, %Y, %H:%M UTC")
+        return (
+            datetime.fromisoformat(value.replace("Z", "+00:00"))
+            .astimezone(timezone.utc)
+            .strftime("%b %d, %Y, %H:%M UTC")
+        )
     except ValueError:
         return str(value)
 

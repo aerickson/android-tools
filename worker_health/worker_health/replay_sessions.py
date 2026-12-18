@@ -7,16 +7,16 @@ import shlex
 import tempfile
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 
 def utc_now():
-    return datetime.now(UTC)
+    return datetime.now(timezone.utc)
 
 
 def timestamp(value):
-    parsed = datetime.fromisoformat(value)
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if parsed.tzinfo is None:
         raise ValueError("Session timestamps must include a timezone")
     return parsed
@@ -109,7 +109,7 @@ def list_sessions():
             session = load_session(path)
             sampled = session.sampled_at()
             # Validate timestamps before sorting; ignore incomplete/corrupt sessions.
-            order = timestamp(sampled) if sampled else datetime.min.replace(tzinfo=UTC)
+            order = timestamp(sampled) if sampled else datetime.min.replace(tzinfo=timezone.utc)
             sessions.append((order, timestamp(session.started_at), str(session.path), session))
         except (OSError, ValueError, KeyError, TypeError):
             continue

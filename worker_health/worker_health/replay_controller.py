@@ -8,7 +8,7 @@ import os
 import random
 import sqlite3
 from dataclasses import asdict, replace
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import taskcluster
@@ -211,7 +211,7 @@ class ReplayController:
         self.last_discovery = None
         self.workers = self.outstanding = self.limit = 0
         self.message = "Starting"
-        self.clock = clock or (lambda: datetime.now(UTC))
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
         self.histories = {}
         self.active_types = set()
         self.active_tasks = {}

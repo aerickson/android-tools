@@ -27,8 +27,8 @@ workflow when changing dependencies or packaging. uv uses `pyproject.toml` and
 `uv.lock`; update both dependency declarations and both locks when dependencies
 change. The locks are independent and may resolve different versions. uv normally
 uses `.venv`, while Pipenv uses its configured virtual environment.
-The uv lock targets Python 3.11 and newer; the existing package metadata keeps
-its earlier Python compatibility declaration for deployed Pipenv tools.
+The project and uv lock target Python 3.10 and newer. Python 3.10 is past its
+upstream security support; upgrade deployed runtimes when practical.
 
 ```
 # one-time setup

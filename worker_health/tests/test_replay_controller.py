@@ -1,6 +1,6 @@
 import json
 from copy import deepcopy
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,7 +13,7 @@ from worker_health import replay_controller as controller
 
 SOURCE = "releng-hardware/source"
 DESTINATION = "releng-hardware/destination"
-NOW = datetime(2026, 11, 5, 18, tzinfo=UTC)
+NOW = datetime(2026, 11, 5, 18, tzinfo=timezone.utc)
 
 
 def rest_error(code):
@@ -1027,7 +1027,9 @@ def test_targeted_retains_all_runs_and_unknown_version_without_log(mocker, setup
 def test_targeted_cli_preview_dry_run_then_resume_keeps_cap(mocker, setup, tmp_path, caplog):
     instance, jobs = setup
     mocker.patch.dict("os.environ", {"XDG_STATE_HOME": str(tmp_path)})
-    instance.manager.listWorkers.return_value = {"workers": [worker(lastDateActive=datetime.now(UTC).isoformat())]}
+    instance.manager.listWorkers.return_value = {
+        "workers": [worker(lastDateActive=datetime.now(timezone.utc).isoformat())],
+    }
     instance.queue.status.return_value = {"status": {"state": "completed"}}
     mocker.patch.object(cli, "queue_client", return_value=instance.queue)
     mocker.patch.object(cli.taskcluster, "WorkerManager", return_value=instance.manager)

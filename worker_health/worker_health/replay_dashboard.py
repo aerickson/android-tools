@@ -6,7 +6,7 @@ import threading
 import time
 import webbrowser
 from collections import deque
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from textwrap import wrap
 
@@ -459,7 +459,11 @@ class Dashboard:
         checked = "not yet completed"
         if sampled:
             try:
-                checked = datetime.fromisoformat(sampled).astimezone(UTC).strftime("%H:%M:%S UTC")
+                checked = (
+                    datetime.fromisoformat(sampled.replace("Z", "+00:00"))
+                    .astimezone(timezone.utc)
+                    .strftime("%H:%M:%S UTC")
+                )
             except ValueError:
                 checked = str(sampled)
         if getattr(self.args, "view_only", False):

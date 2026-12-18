@@ -8,10 +8,10 @@ from worker_health import utils
 
 
 def test_date_in_past():
-    from datetime import datetime, timedelta, UTC
+    from datetime import datetime, timedelta, timezone
 
-    past_date = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    future_date = (datetime.now(UTC) + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    past_date = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    future_date = (datetime.now(timezone.utc) + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     assert utils.date_in_past(past_date) is True
     assert utils.date_in_past(future_date) is False
