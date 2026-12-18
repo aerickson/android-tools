@@ -132,6 +132,7 @@ class Dashboard:
         self.info_top = 0
         self.info_limit = 0
         self.report_notice = ""
+        self.task_notice = ""
 
     def run(self):
         return curses.wrapper(self.screen)
@@ -243,6 +244,23 @@ class Dashboard:
                 if key in (ord("i"), ord("I")):
                     self.info_open = True
                     self.info_top = 0
+                    continue
+                if key in (ord("o"), ord("O")):
+                    row = next(
+                        (row for row in self.get_snapshot().get("rows", []) if row["key"] == self.tasks.selected),
+                        None,
+                    )
+                    if row:
+                        tasks = row.get("tasks") or []
+                        task_id = row.get("replay_task_id") or (tasks[-1].get("task_id") if tasks else None)
+                        source = not task_id
+                        task_id = task_id or row.get("source_task_id")
+                        if task_id:
+                            threading.Thread(target=self.open_task, args=(task_id, source), daemon=True).start()
+                        else:
+                            self.task_notice = "No task available for selected workload."
+                    else:
+                        self.task_notice = "Select a workload to open its task."
                     continue
                 viewing = getattr(self.args, "view_only", False)
                 if viewing and key in (ord("r"), ord("R")):
@@ -421,7 +439,7 @@ class Dashboard:
         detail = selected_status if len(selected_status) > 12 else ""
         activity = self.activity_label(snapshot)
         line(height - 2, activity, self.colors.get(3, 0))
-        detail = getattr(self.args, "session_warning", "") or detail
+        detail = self.task_notice or getattr(self.args, "session_warning", "") or detail
         if detail:
             line(height - 2, " | " + detail, self.colors.get(4, 0), x=len(activity) + 1)
         self.draw_action_bar(screen, snapshot, height - 4, width)
@@ -433,7 +451,7 @@ class Dashboard:
             frame = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[int(time.monotonic() * 10) % 10]
             message = f"{frame} {message}"
         line(height - 3, message, self.colors.get(3, 0))
-        line(height - 1, "I: info | P: permissions | Tab: pane | ↑/↓ PgUp/PgDn Home/End | Q/Ctrl+C: stop", curses.A_DIM)
+        line(height - 1, "O: open task | I: info | P: permissions | Tab: pane | ↑/↓ PgUp/PgDn | Q: stop", curses.A_DIM)
         screen.refresh()
 
     def activity_label(self, snapshot):
@@ -450,6 +468,15 @@ class Dashboard:
             frame = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[int(time.monotonic() * 2) % 10]
             mode = f"{frame} MONITORING"
         return f"{mode} | Last check: {checked}"
+
+    def open_task(self, task_id, source=False):
+        url = f"https://firefox-ci-tc.services.mozilla.com/tasks/{task_id}"
+        try:
+            opened = webbrowser.open(url)
+        except (OSError, webbrowser.Error):
+            opened = False
+        kind = "Source task" if source else "Replay task"
+        self.task_notice = f"{kind} opened in browser." if opened else f"Could not open browser: {url}"
 
     def open_report(self, path):
         try:

@@ -326,6 +326,40 @@ def test_task_priority_updates_preserve_selected_workload(mocker):
     assert view.tasks.selected == "second"
 
 
+def test_open_selected_replay_or_source_task(mocker):
+    args = SimpleNamespace(from_pool="source/pool", queue="target/pool")
+    row = {
+        "key": "job",
+        "name": "job",
+        "coverage": "untested",
+        "successes": 0,
+        "attempts": 0,
+        "status": "ready",
+        "elapsed": "-",
+        "source_task_id": "source",
+        "replay_task_id": "replay",
+    }
+    view = Dashboard(args, LogBuffer(), lambda: {"rows": [row]}, threading.Event(), threading.Event())
+    browser = mocker.patch("worker_health.replay_dashboard.webbrowser.open", return_value=True)
+    mocker.patch(
+        "worker_health.replay_dashboard.threading.Thread",
+        side_effect=lambda target, args, daemon: SimpleNamespace(start=lambda: target(*args)),
+    )
+    mocker.patch("curses.curs_set")
+    mocker.patch("curses.has_colors", return_value=False)
+    screen = mocker.Mock()
+    screen.getmaxyx.return_value = (24, 100)
+    screen.getch.side_effect = [ord("o"), ord("q")]
+    view.screen(screen)
+    browser.assert_called_once_with("https://firefox-ci-tc.services.mozilla.com/tasks/replay")
+    assert view.task_notice == "Replay task opened in browser."
+    row["replay_task_id"] = None
+    screen.getch.side_effect = [ord("o"), ord("q")]
+    view.screen(screen)
+    assert browser.call_args.args[0].endswith("/tasks/source")
+    assert view.task_notice == "Source task opened in browser."
+
+
 def test_quit_stays_responsive_while_worker_is_busy(mocker):
     entered = threading.Event()
     finished = threading.Event()

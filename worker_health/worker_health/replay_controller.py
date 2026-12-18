@@ -276,6 +276,10 @@ class ReplayController:
     def refresh_view(self):
         # Rich refreshes in another thread; render only snapshots, never SQLite queries.
         self.histories = {row["key"]: dict(row) for row in self.state.db.execute("SELECT * FROM workloads")}
+        self.latest_replays = {
+            row["workload"]: row["task_id"]
+            for row in self.state.db.execute("SELECT workload, task_id FROM tasks ORDER BY created, rowid")
+        }
         self.active_tasks = {
             row["workload"]: {
                 "state": row["state"],
@@ -666,6 +670,8 @@ class ReplayController:
                     "status": status.plain,
                     "elapsed": elapsed.plain,
                     "observed_at": self.clock().timestamp(),
+                    "replay_task_id": self.latest_replays.get(key),
+                    "source_task_id": self.known_jobs[key].task_id,
                     "source_present": key in {self.job_key(job) for job in self.jobs},
                     "last_seen": self.histories.get(key, {}).get("last_seen"),
                     "missing_scopes": missing_scopes(self.known_jobs[key].task, self.args.queue, self.granted),
