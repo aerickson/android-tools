@@ -328,7 +328,7 @@ def run_controller(args, console, stop=None, publish=None):
 
                 def progress(message):
                     original_progress(message)
-                    publish(controller.snapshot())
+                    publish({**controller.snapshot(), "busy": True})
 
                 controller.progress = progress
             try:
@@ -336,6 +336,8 @@ def run_controller(args, console, stop=None, publish=None):
                     if wake:
                         wake.clear()
                     failed = False
+                    if publish:
+                        publish({**controller.snapshot(), "busy": True})
                     try:
                         controller.tick()
                     except SchedulingStopped:
@@ -356,7 +358,7 @@ def run_controller(args, console, stop=None, publish=None):
                     if session:
                         args.session_warning = " | ".join(session.warnings())
                     if publish:
-                        publish(controller.snapshot())
+                        publish({**controller.snapshot(), "busy": False})
                     elif args.output == "table":
                         console.print(controller.render())
                     summary = (

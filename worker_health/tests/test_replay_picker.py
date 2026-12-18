@@ -112,7 +112,12 @@ def test_discovery_collects_all_worker_histories_and_batches_unique_ids(mocker):
             {"taskId": "other", "task": other},
         ],
     }
-    result = discover_jobs(queue, manager, POOL)
+    progress = []
+    result = discover_jobs(queue, manager, POOL, progress=progress.append)
+    assert progress[0] == f"Listing workers in {POOL}"
+    assert any(message.startswith("Reading worker history: 0/2") for message in progress)
+    assert any(message.startswith("Checking status of") for message in progress)
+    assert any(message.startswith("Reading 4 completed task definitions") for message in progress)
     assert result.workers == 2
     assert result.task_ids == 5
     assert result.eligible_tasks == 2

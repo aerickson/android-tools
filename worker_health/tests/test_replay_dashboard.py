@@ -51,6 +51,26 @@ def test_monitoring_spinner_does_not_advance_last_successful_check(mocker):
     assert saved.startswith("VIEW ONLY")
 
 
+def test_activity_spinner_animates_only_while_busy(mocker):
+    args = SimpleNamespace(from_pool="source/pool", queue="dest/pool")
+    snapshot = {"message": "Listing workers", "busy": True}
+    view = Dashboard(args, LogBuffer(), lambda: snapshot, threading.Event(), threading.Event())
+    screen = mocker.Mock()
+    screen.getmaxyx.return_value = (24, 80)
+    clock = mocker.patch("worker_health.replay_dashboard.time.monotonic", return_value=0)
+
+    def phase():
+        screen.reset_mock()
+        view.draw(screen)
+        return next(call.args[2] for call in screen.addnstr.call_args_list if "Listing workers" in call.args[2])
+
+    first = phase()
+    clock.return_value = 0.1
+    assert phase() != first
+    snapshot["busy"] = False
+    assert phase() == "Listing workers"
+
+
 def test_full_pool_names_and_compact_footer(mocker):
     args = SimpleNamespace(
         from_pool="releng-hardware/gecko-t-linux-talos-2404",

@@ -106,6 +106,7 @@ def pool_task_ids(manager, pool, progress=lambda message: None):
     provisioner, worker_type = pool.split("/", 1)
     workers = {}
     options = {}
+    progress(f"Listing workers in {pool}")
     while True:
         page = manager.listWorkers(provisioner, worker_type, **options)
         for worker in page["workers"]:
@@ -116,6 +117,7 @@ def pool_task_ids(manager, pool, progress=lambda message: None):
 
     ids = {worker["latestTask"]["taskId"] for worker in workers.values() if worker.get("latestTask")}
     unavailable = 0
+    progress(f"Reading worker history: 0/{len(workers)} workers; {len(ids)} unique task IDs")
     with ThreadPoolExecutor(max_workers=8) as executor:
         futures = {
             executor.submit(manager.getWorker, provisioner, worker_type, group, worker_id): (group, worker_id)

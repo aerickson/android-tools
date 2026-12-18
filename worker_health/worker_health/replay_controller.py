@@ -242,10 +242,15 @@ class ReplayController:
         return workload_key(self.args.from_pool, job)
 
     def refresh_sources(self, now):
+        self.progress("Checking cached source discovery")
         discovery = load_discovery(self.args.from_pool, self.args.source_refresh_minutes)
         if discovery is None:
             discovery = discover_jobs(self.queue, self.manager, self.args.from_pool, progress=self.progress)
+            self.progress("Saving source discovery")
             save_discovery(self.args.from_pool, discovery)
+        else:
+            self.progress("Using cached source discovery")
+        self.progress(f"Updating coverage for {len(discovery.jobs)} source workloads")
         for job in discovery.jobs:
             key = self.job_key(job)
             self.state.ensure_job(key, job.name, last_seen=now.isoformat())

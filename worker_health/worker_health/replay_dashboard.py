@@ -428,7 +428,10 @@ class Dashboard:
         blocked = self.permissions(snapshot)["blocked_count"]
         message = snapshot.get("message", "Starting")
         if blocked:
-            message = f"{blocked} workloads blocked by missing scopes — P: permissions | {message}"
+            message = f"{message} | {blocked} workloads blocked by missing scopes — P: permissions"
+        if snapshot.get("busy") and not getattr(self.args, "view_only", False):
+            frame = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[int(time.monotonic() * 10) % 10]
+            message = f"{frame} {message}"
         line(height - 3, message, self.colors.get(3, 0))
         line(height - 1, "I: info | P: permissions | Tab: pane | ↑/↓ PgUp/PgDn Home/End | Q/Ctrl+C: stop", curses.A_DIM)
         screen.refresh()
