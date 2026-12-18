@@ -83,7 +83,7 @@ class ReplaySession:
         return warnings
 
     def resume_command(self):
-        return shlex.join(["pipenv", "run", "python", "replay_tc_pool.py", "--session", str(self.path), "--resume"])
+        return shlex.join(["pipenv", "run", "replay-tc-pool", "resume", str(self.path)])
 
 
 def load_session(path):

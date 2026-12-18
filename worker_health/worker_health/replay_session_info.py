@@ -22,16 +22,14 @@ def started_label(args, snapshot):
 
 
 def current_invocation(args, snapshot):
-    command = ["pipenv", "run", "python", "replay_tc_pool.py"]
+    command = ["pipenv", "run", "replay-tc-pool"]
     session = getattr(args, "session_info", None)
     session_path = str(session.path) if session else getattr(args, "session", None)
     viewing = getattr(args, "view_only", False)
     if session_path:
-        command.extend(["--session", str(session_path)])
-        if not viewing:
-            command.append("--resume")
+        command.extend(["view" if viewing else "resume", str(session_path)])
     else:
-        command.extend(["--from", args.from_pool, "--to", args.queue])
+        command.extend(["run", "--from", args.from_pool, "--to", args.queue])
     if not viewing and getattr(args, "submissions_enabled", False):
         command.append("--submit-on-start")
     targeted = bool(getattr(args, "task_ids", []))

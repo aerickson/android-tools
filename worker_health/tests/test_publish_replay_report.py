@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-import publish_replay_report as publish
+from worker_health import replay_publish as publish
 
 
 def test_report_escapes_content_and_links_only_task_ids():
@@ -39,7 +39,7 @@ def test_publish_creates_only_html_and_respects_quick_result(tmp_path, mocker):
             assert files["report.html"].read_text() == files["index.html"].read_text()
         return SimpleNamespace(returncode=0)
 
-    mocker.patch("publish_replay_report.subprocess.run", side_effect=run)
+    mocker.patch("worker_health.replay_publish.subprocess.run", side_effect=run)
     assert publish.main() == 0
     assert calls[0][0:2] == ["quick", "deploy"]
     assert calls[0][-1] == "test-replay"
@@ -49,6 +49,6 @@ def test_publish_creates_only_html_and_respects_quick_result(tmp_path, mocker):
 def test_failed_deploy_does_not_print_site_url(tmp_path, mocker):
     (tmp_path / "report.json").write_text('{"rows": []}')
     mocker.patch("sys.argv", ["publish_replay_report.py", str(tmp_path)])
-    run = mocker.patch("publish_replay_report.subprocess.run", return_value=SimpleNamespace(returncode=1))
+    run = mocker.patch("worker_health.replay_publish.subprocess.run", return_value=SimpleNamespace(returncode=1))
     assert publish.main() == 1
     assert run.call_count == 1

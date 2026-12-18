@@ -31,22 +31,26 @@ from worker_health.replay_targets import TargetedReplayController, configure_tar
 logger = logging.getLogger(__name__)
 
 
-def parse_args():
+def parse_args(argv=None, public=False):
     parser = argparse.ArgumentParser(
-        usage="%(prog)s [--from POOL --to POOL | --session PATH] [options]",
+        usage=(
+            "replay-tc-pool {run,view,resume} [arguments] [options]"
+            if public
+            else "%(prog)s [--from POOL --to POOL | --session PATH] [options]"
+        ),
         description="""Monitor replay of completed level-1 Taskcluster workloads.
 
 With no arguments in a terminal, open the session picker.
-Pool arguments open the latest matching session or start monitoring if none exists.
+Use run to start a new session; use view or resume with a session path.
 New and resumed sessions start with submissions paused. Press S in the dashboard
 or pass --submit-on-start to enable submissions.""",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""Examples (arguments to %(prog)s):
-  --from SRC --to DST --new-session
+  replay-tc-pool run --from SRC --to DST
       Start fresh coverage for a pool pair.
-  --session PATH
+  replay-tc-pool view PATH
       View a saved report offline.
-  --session PATH --resume --dry-run --once
+  replay-tc-pool resume PATH --dry-run --once
       Validate one monitoring cycle for a saved session without submitting.
 
 Active monitoring reads ~/.tc_token, including with --dry-run. Saved-session
@@ -69,16 +73,20 @@ viewing works offline. See "Replay client scopes" in README.md for scope details
         metavar="POOL",
         help="Destination pool as PROVISIONER/WORKER_TYPE or a Firefox CI worker pool URL",
     )
-    sessions.add_argument("--session", metavar="PATH", help="Open a session directory or its report.json")
+    sessions.add_argument(
+        "--session",
+        metavar="PATH",
+        help=argparse.SUPPRESS if public else "Open a session directory or its report.json",
+    )
     sessions.add_argument(
         "--resume",
         action="store_true",
-        help="Resume monitoring the selected or latest matching session",
+        help=argparse.SUPPRESS if public else "Resume monitoring the selected or latest matching session",
     )
     sessions.add_argument(
         "--new-session",
         action="store_true",
-        help="Start fresh session coverage for the specified pools",
+        help=argparse.SUPPRESS if public else "Start fresh session coverage for the specified pools",
     )
     sessions.add_argument(
         "--submit-on-start",
@@ -200,7 +208,7 @@ viewing works offline. See "Replay client scopes" in README.md for scope details
         help="Additional JSON report copy (default report stays in the session directory)",
     )
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         if args.task_id_file:
             args.task_id.extend(
@@ -420,8 +428,8 @@ def run_controller(args, console, stop=None, publish=None):
     return result
 
 
-def main():
-    args = parse_args()
+def main(argv=None):
+    args = parse_args(argv)
     console = Console(stderr=True)
     logging.basicConfig(
         level=logging.INFO,
@@ -451,7 +459,7 @@ def main():
             console.print(
                 Text(
                     f"Report: {session.report_path}\nResume monitoring: {session.resume_command()}\n"
-                    "Add --submit-on-start to enable submissions immediately; use --new-session with pools for fresh coverage.",
+                    "Add --submit-on-start to enable submissions immediately; use run for fresh coverage.",
                 ),
                 soft_wrap=True,
             )

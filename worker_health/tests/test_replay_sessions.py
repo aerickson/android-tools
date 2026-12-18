@@ -37,7 +37,7 @@ def test_session_name_and_stable_identity(mocker):
     session = make_session(mocker)
     assert session.path.name.startswith("20261106T190000Z__releng-hardware-source__to__releng-hardware-destination__")
     assert sessions.load_session(session.report_path) == session
-    assert "--resume" in session.resume_command()
+    assert "resume" in session.resume_command()
     assert sessions.load_session(session.path).started_at == NOW.isoformat()
 
 

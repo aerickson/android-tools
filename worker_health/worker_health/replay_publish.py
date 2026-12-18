@@ -55,11 +55,11 @@ th{{background:#f1f5f8}} tr:nth-child(even){{background:#f8fafc}} .table{{overfl
 <tbody>{"".join(rows)}</tbody></table></div></body></html>"""
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="replay-tc-pool publish", description=__doc__)
     parser.add_argument("session", type=Path, help="Session directory or report.json")
     parser.add_argument("--site", help="Quick site name (default: USER-replay-tc-pool-results)")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     path = args.session.expanduser()
     if path.is_dir():
         path = path / "report.json"
@@ -80,7 +80,3 @@ def main():
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(f"Cannot publish replay report: {exc}", file=sys.stderr)
         return 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())

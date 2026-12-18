@@ -218,12 +218,16 @@ task's ID, state, result, worker ID, and URL. JSON results go to stdout;
 submission progress and diagnostics go to stderr. Wait mode exits nonzero if
 any submission fails or any task finishes as failed or exception.
 
-### replay_tc_pool.py
+### replay-tc-pool
 
 Continuously replay a mix of completed level-1 workloads into another pool:
 
+Run these commands from the `worker_health` directory. Pipenv remains the
+supported environment for this tool; a future uv migration can coexist with
+the Pipenv configuration while other scripts are migrated.
+
 ```bash
-pipenv run python ./replay_tc_pool.py \
+pipenv run replay-tc-pool run \
   --from releng-hardware/gecko-t-linux-talos-2404 \
   --to releng-hardware/gecko-t-linux-talos-2404-tc-v115
 ```
@@ -236,18 +240,17 @@ Enter views a saved snapshot, R resumes monitoring, and N creates a new session
 
 | Arguments | Behavior |
 | --- | --- |
-| `--from SRC --to DST` | View the latest matching session, or create a new monitoring session if none exists |
-| `--session PATH` | View a saved session offline, with no scans, credentials, SQLite writes, or report updates |
-| `--session PATH --resume` | Resume monitoring and update that session, with submissions paused |
-| Pool arguments plus `--resume` | Resume the latest matching session; error if none exists |
-| Pool arguments plus `--new-session` | Start fresh coverage, preserving all previous sessions |
+| `run --from SRC --to DST` | Start a fresh session, preserving previous sessions |
+| `view PATH` | View a saved session offline, with no scans, credentials, SQLite writes, or report updates |
+| `resume PATH` | Resume monitoring and update that session, with submissions paused |
+| `publish PATH` | Publish a saved report snapshot with Quick |
 | Add `--submit-on-start` to a new/resumed session | Enable submissions immediately |
 
 Supplying `--submit-on-start` while viewing is an error; explicitly resume or
 start a new session. Monitoring continues with submissions paused until S is
 pressed in the dashboard or `--submit-on-start` is supplied. Active monitoring
-reads `~/.tc_token`; viewing does not. Use `--resume --dry-run --once` with an
-existing session to validate a scheduling cycle without submitting.
+reads `~/.tc_token`; viewing does not. Use `resume PATH --dry-run --once` to
+validate a scheduling cycle without submitting.
 
 Sessions are stored under `$XDG_STATE_HOME/worker-health/replay-sessions`
 (default: `~/.local/state/worker-health/replay-sessions`). Each directory is
@@ -400,9 +403,9 @@ reported as errors. See the [coverage design notes](docs/REPLAY_COVERAGE_PLAN.md
 To publish a static snapshot with the installed `quick` CLI:
 
 ```bash
-pipenv run python publish_replay_report.py /path/to/session
+pipenv run replay-tc-pool publish /path/to/session
 # Or provide a report.json and choose a site name:
-pipenv run python publish_replay_report.py /path/to/report.json --site my-replay-results
+pipenv run replay-tc-pool publish /path/to/report.json --site my-replay-results
 ```
 
 By default the site is named `USER-replay-tc-pool-results` using the local
@@ -686,7 +689,7 @@ creates a separate session each time; it neither imports broad coverage nor
 replaces selected sources with newer tasks from worker history.
 
 ```bash
-pipenv run python ./replay_tc_pool.py \
+pipenv run replay-tc-pool run \
   --from PROVISIONER/SOURCE_POOL --to PROVISIONER/DESTINATION_POOL \
   --task-id SOURCE_TASK_A --task-id SOURCE_TASK_B \
   --attempts-per-target 3 --dry-run --once --output log
@@ -715,7 +718,7 @@ has been authorized. `--dry-run` never submits. A bounded batch exits after all
 targets reach their cap (or smoke success) and all submitted tasks resolve.
 `--once` still performs only one scheduling cycle.
 
-Resume with the printed `--session PATH --resume` command. Selection, attempt
+Resume with the printed `resume PATH` command. Selection, attempt
 cap, smoke mode, and saved source definitions survive restarts; attempts are
 not reset. Coverage controls and their dashboard hotkeys do not alter targeted
 batches. Pool-only session lookup continues to select broad coverage sessions;
