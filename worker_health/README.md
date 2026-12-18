@@ -397,6 +397,21 @@ are missing. Permissions and suggestions refresh after each monitoring cycle.
 Credentials and replay task definitions are omitted. Report write failures are
 reported as errors. See the [coverage design notes](docs/REPLAY_COVERAGE_PLAN.md).
 
+To publish a static snapshot with the installed `quick` CLI:
+
+```bash
+pipenv run python publish_replay_report.py /path/to/session
+# Or provide a report.json and choose a site name:
+pipenv run python publish_replay_report.py /path/to/report.json --site my-replay-results
+```
+
+By default the site is named `USER-replay-tc-pool-results` using the local
+username. Publishing again updates that site; Quick handles any overwrite
+prompt. The published page contains pool names, workload names, results, and
+Taskcluster links, and is accessible to staff with access to Quick. It is a
+snapshot, so publish again to update it. The JSON report, credentials, task
+definitions, and suggested scopes are not uploaded.
+
 Each session's SQLite state preserves coverage, backoff, rate limits, workload
 identities, source task IDs, and in-flight work across restarts. Coverage
 counts this controller's tasks, not historical replays submitted by other tools.

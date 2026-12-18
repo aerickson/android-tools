@@ -1,0 +1,54 @@
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import publish_replay_report as publish
+
+
+def test_report_escapes_content_and_links_only_task_ids():
+    page = publish.render_report(
+        {
+            "source_pool": "<source>",
+            "rows": [
+                {
+                    "name": "<script>",
+                    "source_task_id": "a/b",
+                    "tasks": [{"task_id": "replay", "url": "javascript:alert(1)"}],
+                },
+            ],
+        },
+    )
+    assert "&lt;script&gt;" in page and "<script>" not in page
+    assert "/tasks/a%2Fb" in page and "/tasks/replay" in page
+    assert "javascript:" not in page
+    assert "does not update automatically" in page
+    assert "#__quick_nav" in page and 'content:"Quick"' in page
+
+
+def test_publish_creates_only_html_and_respects_quick_result(tmp_path, mocker):
+    (tmp_path / "report.json").write_text(json.dumps({"rows": []}))
+    mocker.patch("sys.argv", ["publish_replay_report.py", str(tmp_path), "--site", "test-replay"])
+    calls = []
+
+    def run(command, check):
+        calls.append(command)
+        if command[1] == "deploy":
+            files = {path.name: path for path in Path(command[2]).iterdir()}
+            assert set(files) == {"index.html", "report.html"}
+            assert "Replay pool results" in files["index.html"].read_text()
+            assert files["report.html"].read_text() == files["index.html"].read_text()
+        return SimpleNamespace(returncode=0)
+
+    mocker.patch("publish_replay_report.subprocess.run", side_effect=run)
+    assert publish.main() == 0
+    assert calls[0][0:2] == ["quick", "deploy"]
+    assert calls[0][-1] == "test-replay"
+    assert calls[1] == ["quick", "url", "test-replay"]
+
+
+def test_failed_deploy_does_not_print_site_url(tmp_path, mocker):
+    (tmp_path / "report.json").write_text('{"rows": []}')
+    mocker.patch("sys.argv", ["publish_replay_report.py", str(tmp_path)])
+    run = mocker.patch("publish_replay_report.subprocess.run", return_value=SimpleNamespace(returncode=1))
+    assert publish.main() == 1
+    assert run.call_count == 1
