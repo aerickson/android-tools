@@ -21,7 +21,14 @@ operator documentation. Do not deploy Pool Classifier from this repository.
 
 ### Python and related
 
-For all tools, run in the pipenv.
+Pipenv and uv are both supported during a gradual migration to uv. Deployed
+tools still use Pipenv, so retain `Pipfile` and `Pipfile.lock` and verify their
+workflow when changing dependencies or packaging. uv uses `pyproject.toml` and
+`uv.lock`; update both dependency declarations and both locks when dependencies
+change. The locks are independent and may resolve different versions. uv normally
+uses `.venv`, while Pipenv uses its configured virtual environment.
+The uv lock targets Python 3.11 and newer; the existing package metadata keeps
+its earlier Python compatibility declaration for deployed Pipenv tools.
 
 ```
 # one-time setup
@@ -31,6 +38,14 @@ pipenv install
 # for every use
 pipenv shell
 # run command
+```
+
+Alternatively, install [uv](https://docs.astral.sh/uv/) and run:
+
+```bash
+uv sync
+uv run replay-tc-pool --help
+uv run pytest
 ```
 
 ### Taskcluster credentials
@@ -222,9 +237,8 @@ any submission fails or any task finishes as failed or exception.
 
 Continuously replay a mix of completed level-1 workloads into another pool:
 
-Run these commands from the `worker_health` directory. Pipenv remains the
-supported environment for this tool; a future uv migration can coexist with
-the Pipenv configuration while other scripts are migrated.
+Run these commands from the `worker_health` directory. You can substitute
+`uv run` for `pipenv run` for this command.
 
 ```bash
 pipenv run replay-tc-pool run \

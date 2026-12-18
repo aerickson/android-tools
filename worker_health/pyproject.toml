@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "worker-health"
+version = "1.0.0"
+description = "Tools for working with workers"
+readme = "README.md"
+authors = [{ name = "Andrew Erickson", email = "aerickson@mozilla.com" }]
+requires-python = ">=3.6"
+dependencies = [
+    "alive-progress",
+    "colorama",
+    "gitpython",
+    "humanhash3",
+    "influxdb",
+    "natsort",
+    "pendulum",
+    "pyyaml",
+    "requests",
+    "rich",
+    "rstr",
+    "schedule",
+    "sentry-sdk",
+    "taskcluster",
+    "testdroid",
+    "toml",
+    "tomlkit",
+]
+
+[project.scripts]
+replay-tc-pool = "worker_health.replay_cli:main"
+
+[project.urls]
+Homepage = "https://github.com/mozilla-platform-ops/android-tools"
+"Bug Tracker" = "https://github.com/mozilla-platform-ops/android-tools/issues"
+
+[tool.setuptools]
+py-modules = ["create_tc_task", "replay_tc_task", "replay_tc_pool"]
+
+[tool.setuptools.packages.find]
+include = ["worker_health*"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.uv]
+environments = ["python_version >= '3.11'"]
+
+[tool.uv.dependency-groups]
+dev = { requires-python = ">=3.11" }
+
+[dependency-groups]
+dev = [
+    "ipdb>=0.13.13",
+    "pre-commit>=4.7.0",
+    "pyflakes>=4.1.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "pytest-mock>=3.17.0",
+    "pytest-watch>=4.2.0",
+]

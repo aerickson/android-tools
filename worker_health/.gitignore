@@ -1,6 +1,7 @@
 ## python
 # Distribution / packaging
 .Python
+.venv/
 build/
 develop-eggs/
 dist/
