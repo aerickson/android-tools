@@ -51,6 +51,16 @@ def test_monitoring_spinner_does_not_advance_last_successful_check(mocker):
     assert saved.startswith("VIEW ONLY")
 
 
+def test_open_report_prefers_local_html(mocker, tmp_path):
+    report = tmp_path / "report.json"
+    page = tmp_path / "report.html"
+    page.write_text("report")
+    view = Dashboard(SimpleNamespace(), LogBuffer(), dict, threading.Event(), threading.Event())
+    browser = mocker.patch("worker_health.replay_dashboard.webbrowser.open", return_value=True)
+    view.open_report(report)
+    browser.assert_called_once_with(page.as_uri())
+
+
 def test_activity_spinner_animates_only_while_busy(mocker):
     args = SimpleNamespace(from_pool="source/pool", queue="dest/pool")
     snapshot = {"message": "Listing workers", "busy": True}

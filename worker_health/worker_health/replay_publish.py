@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 
-def render_report(report):
+def render_report(report, live=False):
     def escape(value):
         return html.escape(str(value if value is not None else "—"))
 
@@ -33,9 +33,15 @@ def render_report(report):
             )
             + f"<td>{task_link(row.get('source_task_id'), 'source')}</td><td>{links}</td></tr>",
         )
+    refresh = '<meta http-equiv="refresh" content="30">' if live else ""
+    notice = (
+        "This local report refreshes automatically."
+        if live
+        else "This page is a published snapshot and does not update automatically."
+    )
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Replay pool results</title><style>
+{refresh}<title>Replay pool results</title><style>
 body{{font:16px system-ui,sans-serif;margin:2rem auto;padding:0 1rem;max-width:100rem;color:#17202a}}
 table{{border-collapse:collapse;width:100%}} th,td{{text-align:left;padding:.55rem;border-bottom:1px solid #ddd}}
 th{{background:#f1f5f8}} tr:nth-child(even){{background:#f8fafc}} .table{{overflow-x:auto}}
@@ -50,7 +56,7 @@ th{{background:#f1f5f8}} tr:nth-child(even){{background:#f8fafc}} .table{{overfl
 <strong>Report generated:</strong> {escape(report.get("reported_at"))}</p>
 <p><strong>Coverage:</strong> {escape(report.get("passed"))}/{escape(report.get("eligible"))} eligible workloads;
 {escape(report.get("excluded"))} excluded. {escape(report.get("coverage_definition"))}</p>
-<p>This page is a published snapshot and does not update automatically.</p>
+<p>{notice}</p>
 <div class="table"><table><thead><tr><th>Workload</th><th>Coverage</th><th>Pass</th><th>Attempts</th><th>Status</th><th>Source</th><th>Replays</th></tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div></body></html>"""
 

@@ -1,10 +1,12 @@
 """Atomic, credential-free coverage report output."""
 
+import tempfile
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
 from worker_health.replay_permissions import write_suggestions
+from worker_health.replay_publish import render_report
 from worker_health.replay_sessions import create_session, write_json
 
 
@@ -63,6 +65,16 @@ class ReplayReport:
             "exit_reason": exit_reason,
         }
         write_json(self.path, report)
+        html_path = self.path.with_suffix(".html")
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=html_path.parent, delete=False) as output:
+                temporary = Path(output.name)
+                output.write(render_report(report, live=True))
+            temporary.replace(html_path)
+        finally:
+            if temporary:
+                temporary.unlink(missing_ok=True)
         if "permissions" in report:
             write_suggestions(self.path.with_name("suggested-scopes.txt"), report["permissions"]["suggested_scopes"])
         if self.copy_path:

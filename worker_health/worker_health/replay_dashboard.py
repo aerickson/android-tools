@@ -479,8 +479,12 @@ class Dashboard:
         self.task_notice = f"{kind} opened in browser." if opened else f"Could not open browser: {url}"
 
     def open_report(self, path):
+        path = Path(path).expanduser().absolute()
+        html_path = path.with_suffix(".html")
+        if html_path.is_file():
+            path = html_path
         try:
-            opened = webbrowser.open(Path(path).expanduser().absolute().as_uri())
+            opened = webbrowser.open(path.as_uri())
         except (OSError, webbrowser.Error):
             opened = False
         self.report_notice = "Report opened." if opened else "Could not open report; use the full path below."

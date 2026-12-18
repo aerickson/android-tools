@@ -28,13 +28,16 @@ def test_explicit_report_updates_atomically(tmp_path, mocker):
     report = ReplayReport(SimpleNamespace(report=str(path), from_pool="a/b", queue="c/d"))
     report.write({"full_coverage": True, "passed": 2})
     data = json.loads(path.read_text())
+    html_path = path.with_suffix(".html")
+    assert 'http-equiv="refresh"' in html_path.read_text()
+    assert "2/—" in html_path.read_text()
     assert data["exit_reason"] is None
     assert data["destination_pool"] == "c/d"
     mocker.patch.object(Path, "replace", side_effect=OSError("disk full"))
     with pytest.raises(OSError, match="disk full"):
         report.write({"full_coverage": False})
     assert json.loads(path.read_text()) == data
-    assert list(tmp_path.iterdir()) == [path]
+    assert set(tmp_path.iterdir()) == {path, html_path}
 
 
 def test_finalized_report_is_not_overwritten_by_late_api_work(tmp_path):
