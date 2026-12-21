@@ -6,7 +6,7 @@ import pytest
 from worker_health import replay_pool as cli
 from worker_health.replay_picker import Discovery
 from worker_health.replay_report import ReplayReport
-from worker_health.replay_session_picker import SessionChoice, session_screen
+from worker_health.replay_session_picker import SessionChoice, display_timestamp, session_screen
 
 from worker_health import replay_sessions as sessions
 
@@ -17,6 +17,12 @@ NOW = datetime(2026, 11, 6, 19, tzinfo=timezone.utc)
 
 def test_timestamp_accepts_utc_z_suffix():
     assert sessions.timestamp("2026-11-06T19:00:00Z") == NOW
+
+
+def test_picker_displays_readable_timestamps_in_utc():
+    assert display_timestamp("2026-11-06T13:00:00.123456-06:00") == "Nov 06, 2026 19:00 UTC"
+    assert display_timestamp(None) == "never"
+    assert display_timestamp("invalid") == "invalid"
 
 
 @pytest.fixture(autouse=True)

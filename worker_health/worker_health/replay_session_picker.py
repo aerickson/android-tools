@@ -3,10 +3,11 @@
 import curses
 from argparse import ArgumentTypeError
 from dataclasses import dataclass
+from datetime import timezone
 
 from replay_tc_task import queue_argument
 
-from worker_health.replay_sessions import list_sessions
+from worker_health.replay_sessions import list_sessions, timestamp
 
 
 @dataclass
@@ -19,6 +20,15 @@ class SessionChoice:
 
 def pick_session():
     return curses.wrapper(session_screen, list_sessions())
+
+
+def display_timestamp(value):
+    if not value:
+        return "never"
+    try:
+        return timestamp(value).astimezone(timezone.utc).strftime("%b %d, %Y %H:%M UTC")
+    except (TypeError, ValueError):
+        return str(value)
 
 
 def session_screen(screen, sessions):
@@ -66,7 +76,7 @@ def session_screen(screen, sessions):
             line(y, f"{'›' if index == selected else ' '} {session.source} → {session.destination}", style)
             line(
                 y + 1,
-                f"Sample: {data.get('sampled_at') or 'never'} | Started: {session.started_at} | "
+                f"Sample: {display_timestamp(data.get('sampled_at'))} | Started: {display_timestamp(session.started_at)} | "
                 f"Coverage: {data.get('passed', 0)}/{data.get('eligible', 0)}",
                 style,
             )
