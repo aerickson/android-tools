@@ -3,14 +3,17 @@
 import argparse
 import sys
 
-import replay_tc_pool
-
-from worker_health import replay_publish
+from worker_health import replay_pool, replay_publish
 
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    parser = argparse.ArgumentParser(prog="replay-tc-pool", description="Monitor and publish pool replay sessions.")
+    parser = argparse.ArgumentParser(
+        prog="replay-tc-pool",
+        description="Monitor and publish pool replay sessions. With no arguments, open the session picker.",
+        epilog="Examples: replay-tc-pool run --from SRC --to DST; replay-tc-pool resume PATH. "
+        "Use ACTION --help for options.",
+    )
     sub = parser.add_subparsers(dest="action")
     run = sub.add_parser("run", help="Start a new replay session", add_help=False)
     run.add_argument("--from", dest="source", required=True)
@@ -22,7 +25,7 @@ def main(argv=None):
     if argv and argv[0] == "publish":
         return replay_publish.main(argv[1:])
     if argv and argv[-1] in ("-h", "--help") and argv[0] in ("run", "view", "resume"):
-        return replay_tc_pool.parse_args(["--help"], public=True)
+        return replay_pool.parse_args(["--help"], public=True)
     args, remaining = parser.parse_known_args(argv)
     forbidden = {"--session", "--resume", "--new-session", "--from", "--to"}
     if any(option.split("=", 1)[0] in forbidden for option in remaining):
@@ -35,7 +38,7 @@ def main(argv=None):
         if remaining:
             parser.error("Choose run, view, resume, or publish")
         forwarded = []
-    return replay_tc_pool.main(forwarded)
+    return replay_pool.main(forwarded)
 
 
 if __name__ == "__main__":

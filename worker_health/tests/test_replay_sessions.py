@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
-import replay_tc_pool as cli
+from worker_health import replay_pool as cli
 from worker_health.replay_picker import Discovery
 from worker_health.replay_report import ReplayReport
 from worker_health.replay_session_picker import SessionChoice, session_screen
@@ -88,6 +88,37 @@ def test_first_launch_and_new_session_are_monitoring_only(mocker):
     second = cli.select_session(args, False)
     assert first.path != second.path
     assert first.report_path.exists()
+
+
+def test_project_preferences_apply_with_explicit_overrides_and_do_not_enable_submissions(mocker, monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    sessions.write_json(
+        tmp_path / ".replay-tc-pool.json",
+        {"stop_on_full_coverage": False, "exit_on_full_coverage": True, "submissions_enabled": True},
+    )
+    args = arguments(mocker, "--from", SOURCE, "--to", DESTINATION)
+    cli.select_session(args, False)
+    assert not args.stop_on_full_coverage and args.exit_on_full_coverage
+    assert not args.submissions_enabled
+
+    args = arguments(
+        mocker,
+        "--from",
+        SOURCE,
+        "--to",
+        DESTINATION,
+        "--stop-on-full-coverage",
+        "--no-exit-on-full-coverage",
+    )
+    cli.select_session(args, False)
+    assert args.stop_on_full_coverage and not args.exit_on_full_coverage
+
+    another = tmp_path / "another-project"
+    another.mkdir()
+    monkeypatch.chdir(another)
+    args = arguments(mocker, "--from", SOURCE, "--to", DESTINATION, "--new-session")
+    cli.select_session(args, False)
+    assert args.stop_on_full_coverage and not args.exit_on_full_coverage
 
 
 @pytest.mark.parametrize("submit", [False, True])

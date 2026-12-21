@@ -4,7 +4,7 @@ from worker_health import replay_cli
 
 
 def test_actions_dispatch(mocker):
-    monitor = mocker.patch.object(replay_cli.replay_tc_pool, "main", return_value=0)
+    monitor = mocker.patch.object(replay_cli.replay_pool, "main", return_value=0)
     publish = mocker.patch.object(replay_cli.replay_publish, "main", return_value=0)
     assert replay_cli.main([]) == 0
     monitor.assert_called_with([])
@@ -22,3 +22,12 @@ def test_actions_dispatch(mocker):
 def test_reject_legacy_or_conflicting_selectors(argv):
     with pytest.raises(SystemExit):
         replay_cli.main(argv)
+
+
+def test_help_describes_actions(capsys):
+    with pytest.raises(SystemExit) as exc:
+        replay_cli.main(["--help"])
+    assert exc.value.code == 0
+    output = capsys.readouterr().out
+    assert all(action in output for action in ("run", "view", "resume", "publish"))
+    assert "ACTION --help" in output

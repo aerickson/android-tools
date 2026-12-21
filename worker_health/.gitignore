@@ -1,4 +1,5 @@
 ## python
+.replay-tc-pool.json
 # Distribution / packaging
 .Python
 .venv/

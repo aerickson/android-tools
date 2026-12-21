@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-import replay_tc_pool as cli
+from worker_health import replay_pool as cli
 import taskcluster
 from worker_health.replay_picker import Discovery, ReplayJob
 

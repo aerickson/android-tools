@@ -1,6 +1,6 @@
 # Replay coverage controls and reports
 
-Implemented behavior and design decisions for `replay_tc_pool.py`.
+Implemented behavior and design decisions for `replay-tc-pool`.
 
 ## Session lifecycle
 

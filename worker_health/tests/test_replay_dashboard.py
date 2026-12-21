@@ -1,6 +1,6 @@
 import curses
-import io
 import json
+import io
 import logging
 import threading
 from pathlib import Path
@@ -394,13 +394,14 @@ def test_quit_stays_responsive_while_worker_is_busy(mocker):
     assert thread_ids != [threading.get_ident()]
 
 
-def test_coverage_keys_toggle_independently_and_wake_scheduler(mocker):
+def test_coverage_keys_toggle_independently_and_wake_scheduler(mocker, tmp_path):
     args = SimpleNamespace(
         from_pool="source/pool",
         queue="target/pool",
         stop_on_full_coverage=True,
         exit_on_full_coverage=False,
         replay_wake=threading.Event(),
+        replay_preferences_path=tmp_path / "preferences.json",
     )
     view = Dashboard(args, LogBuffer(), dict, threading.Event(), threading.Event())
     mocker.patch("curses.curs_set")
@@ -412,6 +413,10 @@ def test_coverage_keys_toggle_independently_and_wake_scheduler(mocker):
     assert not args.stop_on_full_coverage
     assert args.exit_on_full_coverage
     assert args.replay_wake.is_set()
+    assert json.loads(args.replay_preferences_path.read_text()) == {
+        "stop_on_full_coverage": False,
+        "exit_on_full_coverage": True,
+    }
 
 
 def test_quit_finalizes_report_while_api_is_busy(mocker, tmp_path):

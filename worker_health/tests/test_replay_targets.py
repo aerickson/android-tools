@@ -1,6 +1,6 @@
 import json
 import pytest
-import replay_tc_pool as cli
+from worker_health import replay_pool as cli
 import requests
 from worker_health import replay_targets as targets
 from worker_health.replay_sessions import create_session

@@ -3,7 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-import replay_tc_pool as cli
+from worker_health import replay_pool as cli
 from worker_health.replay_session_info import current_invocation, report_path, started_label
 from worker_health.replay_sessions import ReplaySession
 

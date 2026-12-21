@@ -13,6 +13,7 @@ from textwrap import wrap
 from create_tc_task import format_elapsed
 
 from worker_health.replay_permissions import ARTIFACT_NOTE, permission_summary
+from worker_health.replay_preferences import save_preference
 from worker_health.replay_session_info import current_invocation, report_path, started_label
 
 
@@ -281,6 +282,8 @@ class Dashboard:
                 ):
                     setting = "stop_on_full_coverage" if key in (ord("f"), ord("F")) else "exit_on_full_coverage"
                     setattr(self.args, setting, not getattr(self.args, setting, setting == "stop_on_full_coverage"))
+                    if path := getattr(self.args, "replay_preferences_path", None):
+                        save_preference(path, setting, getattr(self.args, setting))
                     logging.getLogger(__name__).info("%s: %s", setting, getattr(self.args, setting))
                     if getattr(self.args, "replay_wake", None):
                         self.args.replay_wake.set()

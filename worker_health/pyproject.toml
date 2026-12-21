@@ -37,7 +37,7 @@ Homepage = "https://github.com/mozilla-platform-ops/android-tools"
 "Bug Tracker" = "https://github.com/mozilla-platform-ops/android-tools/issues"
 
 [tool.setuptools]
-py-modules = ["create_tc_task", "replay_tc_task", "replay_tc_pool"]
+py-modules = ["create_tc_task", "replay_tc_task"]
 
 [tool.setuptools.packages.find]
 include = ["worker_health*"]

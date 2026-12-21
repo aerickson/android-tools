@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Continuously replay a fair mix of level-1 jobs into available pool capacity."""
 
 import argparse
@@ -23,6 +22,7 @@ from worker_health.replay_controller import (
     state_path,
 )
 from worker_health.replay_dashboard import Dashboard, LogBuffer, run_dashboard
+from worker_health.replay_preferences import apply_preferences
 from worker_health.replay_report import ReplayReport
 from worker_health.replay_session_picker import pick_session
 from worker_health.replay_sessions import create_session, list_sessions, load_session, write_json
@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 def parse_args(argv=None, public=False):
     parser = argparse.ArgumentParser(
         usage=(
-            "replay-tc-pool {run,view,resume} [arguments] [options]"
+            "replay-tc-pool {run,view,resume,publish} [arguments] [options]"
             if public
             else "%(prog)s [--from POOL --to POOL | --session PATH] [options]"
         ),
@@ -128,14 +128,14 @@ viewing works offline. See "Replay client scopes" in README.md for scope details
     coverage.add_argument(
         "--stop-on-full-coverage",
         action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Pause submissions while covered; resume for new uncovered types (default: on)",
+        default=None,
+        help="Pause submissions while covered (default: project preference or on)",
     )
     coverage.add_argument(
         "--exit-on-full-coverage",
         action=argparse.BooleanOptionalAction,
-        default=False,
-        help="Write the report and exit when full coverage is confirmed (default: off)",
+        default=None,
+        help="Exit when full coverage is confirmed (default: project preference or off)",
     )
     coverage.add_argument(
         "--successes-per-type",
@@ -209,6 +209,13 @@ viewing works offline. See "Replay client scopes" in README.md for scope details
     )
 
     args = parser.parse_args(argv)
+    args.coverage_overrides = {
+        name for name in ("stop_on_full_coverage", "exit_on_full_coverage") if getattr(args, name) is not None
+    }
+    if args.stop_on_full_coverage is None:
+        args.stop_on_full_coverage = True
+    if args.exit_on_full_coverage is None:
+        args.exit_on_full_coverage = False
     try:
         if args.task_id_file:
             args.task_id.extend(
@@ -276,6 +283,8 @@ def select_session(args, interactive):
                 raise ValueError("No matching session to resume; use --new-session to start one")
             session = create_session(args.from_pool, args.queue)
     configure_targets(args, session, existing)
+    if not args.task_ids:
+        apply_preferences(args)
     if args.successes_per_type is None:
         args.successes_per_type = session.report().get("successes_per_type", 1)
     args.view_only = existing and not args.resume
@@ -492,7 +501,3 @@ def main(argv=None):
         soft_wrap=True,
     )
     return result
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

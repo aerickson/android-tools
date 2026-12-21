@@ -260,6 +260,13 @@ Enter views a saved snapshot, R resumes monitoring, and N creates a new session
 | `publish PATH` | Publish a saved report snapshot with Quick |
 | Add `--submit-on-start` to a new/resumed session | Enable submissions immediately |
 
+Use `pipenv run replay-tc-pool --help` for actions and `pipenv run
+replay-tc-pool run --help` for monitoring options. The dashboard's F and E
+coverage controls are saved in `.replay-tc-pool.json` in the current project
+directory and apply to later runs there; command-line coverage options override
+them for that invocation. S is never saved: submissions start paused unless
+`--submit-on-start` is given. The preferences file is ignored by git.
+
 Supplying `--submit-on-start` while viewing is an error; explicitly resume or
 start a new session. Monitoring continues with submissions paused until S is
 pressed in the dashboard or `--submit-on-start` is supplied. Active monitoring
