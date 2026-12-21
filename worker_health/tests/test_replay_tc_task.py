@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 
 import pytest
+import requests
+import taskcluster
 from rich.console import Console
 
 import replay_tc_task as replay
@@ -18,6 +20,21 @@ SOURCE_QUEUE = "releng-hardware/gecko-t-linux-talos-2404"
 DESTINATION = "releng-hardware/gecko-t-linux-talos-2404-tc-v115"
 CLONE_IDS = ["D7ndxwWdTgmvJWSE40Lizw", "J6DlI0cBTPGzScK1grfKgw"]
 NOW = datetime(2026, 11, 5, tzinfo=timezone.utc)
+
+
+def test_taskcluster_client_times_out_and_reports_worker_history_failure(mocker, tmp_path):
+    mocker.patch.object(replay.Path, "home", return_value=tmp_path)
+    mocker.patch.object(taskcluster.utils, "makeSingleHttpRequest", replay._bounded_taskcluster_request)
+    request = mocker.patch.object(requests, "request", side_effect=requests.ReadTimeout("stalled"))
+    mocker.patch("taskcluster.client.time.sleep")
+    queue = replay.queue_client(authenticated=False)
+    manager = taskcluster.WorkerManager(queue.options)
+
+    with pytest.raises(taskcluster.exceptions.TaskclusterConnectionError):
+        manager.getWorker("provisioner", "worker-type", "group", "worker")
+
+    assert request.call_count == 2
+    assert all(call.kwargs["timeout"] == (10, 30) for call in request.call_args_list)
 
 
 @pytest.fixture

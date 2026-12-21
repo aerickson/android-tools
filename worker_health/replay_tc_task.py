@@ -12,6 +12,7 @@ import re
 import sys
 from urllib.parse import unquote, urlsplit
 
+import requests
 import taskcluster
 from rich.console import Console
 from rich.logging import RichHandler
@@ -26,6 +27,22 @@ from worker_health.replay_coverage import remember_results, remember_submission,
 
 
 ROOT_URL = "https://firefox-ci-tc.services.mozilla.com"
+TASKCLUSTER_HTTP_TIMEOUT = (10, 30)
+
+
+def _bounded_taskcluster_request(method, url, payload, headers, session=None):
+    """Supply timeouts the Taskcluster SDK does not forward from client options."""
+    transport = session if session is not None else requests
+    return transport.request(
+        method.upper(),
+        url,
+        data=payload,
+        headers=headers,
+        allow_redirects=False,
+        timeout=TASKCLUSTER_HTTP_TIMEOUT,
+    )
+
+
 TASK_ID_PATTERN = r"[A-Za-z0-9_-]{22}"
 PROVISIONER_PATTERN = r"[a-zA-Z0-9_-]{1,38}"
 WORKER_TYPE_PATTERN = r"[a-z]([-a-z0-9]{0,36}[a-z0-9])?"
@@ -173,7 +190,10 @@ def parse_args():
 
 
 def queue_client(authenticated):
-    options = {"rootUrl": ROOT_URL, "timeout": 60}
+    # The SDK's API path calls this module-level helper directly, ignoring its
+    # session and timeout client options. Install before creating any clients.
+    taskcluster.utils.makeSingleHttpRequest = _bounded_taskcluster_request
+    options = {"rootUrl": ROOT_URL, "maxRetries": 1}
     token_file = Path.home() / ".tc_token"
     if authenticated or token_file.exists():
         try:
