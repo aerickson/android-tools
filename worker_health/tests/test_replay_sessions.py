@@ -20,7 +20,9 @@ def test_timestamp_accepts_utc_z_suffix():
 
 
 def test_picker_displays_readable_timestamps_in_utc():
-    assert display_timestamp("2026-11-06T13:00:00.123456-06:00") == "Nov 06, 2026 19:00 UTC"
+    assert display_timestamp("2026-11-06T12:45:00-06:00", NOW) == "15 minutes ago (Nov 06, 2026 18:45 UTC)"
+    assert display_timestamp("2026-11-06T20:00:00Z", NOW) == "in 1 hour (Nov 06, 2026 20:00 UTC)"
+    assert display_timestamp("2026-11-06T19:00:00Z", NOW) == "just now (Nov 06, 2026 19:00 UTC)"
     assert display_timestamp(None) == "never"
     assert display_timestamp("invalid") == "invalid"
 

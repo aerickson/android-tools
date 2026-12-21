@@ -7,7 +7,7 @@ from datetime import timezone
 
 from replay_tc_task import queue_argument
 
-from worker_health.replay_sessions import list_sessions, timestamp
+from worker_health.replay_sessions import list_sessions, timestamp, utc_now
 
 
 @dataclass
@@ -22,13 +22,27 @@ def pick_session():
     return curses.wrapper(session_screen, list_sessions())
 
 
-def display_timestamp(value):
+def display_timestamp(value, now=None):
     if not value:
         return "never"
     try:
-        return timestamp(value).astimezone(timezone.utc).strftime("%b %d, %Y %H:%M UTC")
+        date = timestamp(value)
     except (TypeError, ValueError):
         return str(value)
+    seconds = (date - (now or utc_now())).total_seconds()
+    magnitude = abs(seconds)
+    if magnitude < 60:
+        relative = "in less than a minute" if seconds > 0 else "just now"
+    else:
+        unit, length = next(
+            (name, length)
+            for name, length in (("year", 31536000), ("day", 86400), ("hour", 3600), ("minute", 60))
+            if magnitude >= length
+        )
+        count = int(magnitude // length)
+        amount = f"{count} {unit}{'s' if count != 1 else ''}"
+        relative = f"in {amount}" if seconds > 0 else f"{amount} ago"
+    return f"{relative} ({date.astimezone(timezone.utc).strftime('%b %d, %Y %H:%M UTC')})"
 
 
 def session_screen(screen, sessions):
@@ -58,6 +72,7 @@ def session_screen(screen, sessions):
 
     while True:
         screen.erase()
+        now = utc_now()
         height, _width = screen.getmaxyx()
         line(0, "Replay sessions — newest sample first", curses.A_BOLD)
         line(1, "Enter: view | R: resume monitoring | N: new session | Q: quit")
@@ -76,7 +91,7 @@ def session_screen(screen, sessions):
             line(y, f"{'›' if index == selected else ' '} {session.source} → {session.destination}", style)
             line(
                 y + 1,
-                f"Sample: {display_timestamp(data.get('sampled_at'))} | Started: {display_timestamp(session.started_at)} | "
+                f"Sample: {display_timestamp(data.get('sampled_at'), now)} | Started: {display_timestamp(session.started_at, now)} | "
                 f"Coverage: {data.get('passed', 0)}/{data.get('eligible', 0)}",
                 style,
             )
