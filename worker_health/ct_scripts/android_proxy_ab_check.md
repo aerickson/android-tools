@@ -1,5 +1,27 @@
 # LT Android proxy comparison (bug 2039991)
 
+## Reading the task output
+
+The task log explains the comparison at startup, prints device/proxy settings,
+and separates rounds and phases with blank lines and headings. Each page gets
+its own URL, start/finish times, navigation duration, readable error, error-page
+markers, and evidence path. Full WebDriver errors and stack traces remain in
+results.json and geckodriver.log. The final summary separates completed loads,
+failed loads, incomplete observations, and pages not attempted because setup
+failed. An incomplete diagnostic does not claim a proxy-path reproduction.
+
+Each page section also prints the exact curl comparison command with that
+page's full URL. System-proxy phases use the global proxy endpoint recorded on
+the device during the run; direct phases use `--noproxy '*'`. Commands quote
+shell arguments and override ambient proxy bypass settings. If no explicit
+global endpoint is recorded, the script says a proxy command is unavailable
+rather than guessing one. Run these supplemental commands on a host/container
+that can reach LT's proxy. Curl retains certificate validation and may use a
+different trust store/TLS implementation from Android Firefox. Curl success
+therefore does not rule out a Firefox failure. Do not add `-k`/`--insecure`.
+
+These formatting changes affect future runs; they do not alter old task logs.
+
 This checks actual Fenix navigation, not host curl connectivity. Each round uses
 three fresh WebDriver sessions: system proxy (type 5), direct (type 0), system
 proxy again. Certificate validation stays enabled (`acceptInsecureCerts=false`).
