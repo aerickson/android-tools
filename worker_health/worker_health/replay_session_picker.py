@@ -76,18 +76,25 @@ def session_screen(screen, sessions):
         height, _width = screen.getmaxyx()
         line(0, "Replay sessions — newest sample first", curses.A_BOLD)
         line(1, "Enter: view | R: resume monitoring | N: new session | Q: quit")
-        visible = max(1, (height - 8) // 3)
-        top = max(0, selected - visible + 1)
+        warnings_by_session = [session.warnings(now) for session in sessions]
+        available = max(1, height - 7)
+        top = selected
+        used = 2 + bool(warnings_by_session[selected]) if sessions else 0
+        while top > 0 and used + 3 + bool(warnings_by_session[top - 1]) <= available:
+            top -= 1
+            used += 3 + bool(warnings_by_session[top])
         if not sessions:
             line(3, "No saved sessions. N: create a session.")
-        for index in range(top, min(len(sessions), top + visible)):
+        y = 3
+        for index in range(top, len(sessions)):
             session = sessions[index]
             data = session.report()
+            warnings = warnings_by_session[index]
+            if index != top and y + 2 + bool(warnings) > height - 4:
+                break
             style = curses.A_REVERSE if index == selected else 0
             if index == 0:
                 style |= recent_style
-            y = 3 + (index - top) * 3
-            warnings = session.warnings()
             line(y, f"{'›' if index == selected else ' '} {session.source} → {session.destination}", style)
             line(
                 y + 1,
@@ -95,17 +102,9 @@ def session_screen(screen, sessions):
                 f"Coverage: {data.get('passed', 0)}/{data.get('eligible', 0)}",
                 style,
             )
-            line(
-                y + 2,
-                "⚠ " + " | ".join(warnings)
-                if warnings
-                else (
-                    ("Most recently sampled session" if data.get("sampled_at") else "Not yet sampled")
-                    if index == 0
-                    else ""
-                ),
-                warning_style if warnings else curses.A_DIM,
-            )
+            if warnings:
+                line(y + 2, "⚠ " + " | ".join(warnings), warning_style)
+            y += 3 + bool(warnings)
         line(height - 4, "Viewing never contacts Taskcluster or changes the saved report.")
         line(height - 3, "Resuming updates this session; submissions start paused.")
         screen.refresh()

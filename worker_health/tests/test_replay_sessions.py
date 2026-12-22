@@ -1,3 +1,4 @@
+import curses
 import json
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -188,6 +189,42 @@ def test_picker_actions_and_stale_warning(mocker, key, action):
     screen.getch.return_value = key
     assert session_screen(screen, [session]).action == action
     assert any("Stale:" in call.args[2] for call in screen.addnstr.call_args_list)
+
+
+def test_picker_separates_sessions_with_and_without_warnings(mocker):
+    recent = make_session(mocker, NOW, NOW)
+    old = make_session(mocker, NOW - timedelta(days=10), NOW - timedelta(days=8))
+    other = make_session(mocker, NOW, NOW)
+    mocker.patch("worker_health.replay_session_picker.utc_now", return_value=NOW)
+    mocker.patch("curses.curs_set")
+    mocker.patch("curses.has_colors", return_value=False)
+    screen = mocker.Mock()
+    screen.getmaxyx.return_value = (30, 180)
+    screen.getch.return_value = ord("q")
+    session_screen(screen, [recent, old, other])
+
+    lines = {call.args[0]: call.args[2] for call in screen.addnstr.call_args_list}
+    assert "→" in lines[3] and "Sample:" in lines[4]
+    assert 5 not in lines
+    assert "→" in lines[6] and "Sample:" in lines[7] and "Stale:" in lines[8]
+    assert 9 not in lines
+    assert "→" in lines[10] and "Sample:" in lines[11]
+    assert all("Most recently sampled session" not in line for line in lines.values())
+
+
+def test_picker_scrolls_warning_rows_without_overwriting_footer(mocker):
+    recent = make_session(mocker, NOW, NOW)
+    old = make_session(mocker, NOW - timedelta(days=10), NOW - timedelta(days=8))
+    mocker.patch("worker_health.replay_session_picker.utc_now", return_value=NOW)
+    mocker.patch("curses.curs_set")
+    mocker.patch("curses.has_colors", return_value=False)
+    screen = mocker.Mock()
+    screen.getmaxyx.return_value = (11, 180)
+    screen.getch.side_effect = [curses.KEY_DOWN, ord("r")]
+    assert session_screen(screen, [recent, old]).path == str(old.path)
+    lines = [call.args for call in screen.addnstr.call_args_list]
+    assert any(row == 3 and text.startswith("›") for row, _, text, *_ in lines)
+    assert all(row < 7 for row, _, text, *_ in lines if "Stale:" in text)
 
 
 def test_session_report_copy_and_sample_freshness(mocker, tmp_path):
