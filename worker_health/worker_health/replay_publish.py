@@ -25,13 +25,22 @@ def render_report(report, live=False):
     rows = []
     for row in report.get("rows", []):
         tasks = row.get("tasks") or []
-        links = " ".join(task_link(task.get("task_id"), str(i)) for i, task in enumerate(tasks, 1)) or "—"
+        links = (
+            "<br>".join(
+                f"{task_link(task.get('task_id'), f'Attempt {i}')}: {escape(task.get('state'))}; "
+                f"source {task_link(task.get('source_task_id'), task.get('source_task_id') or 'unknown')}"
+                for i, task in enumerate(tasks, 1)
+            )
+            or "—"
+        )
+        if row.get("different_source_tasks"):
+            links += "<br><strong>Different source tasks</strong>"
         rows.append(
             "<tr>"
             + "".join(
                 f"<td>{escape(row.get(key))}</td>" for key in ("name", "coverage", "successes", "attempts", "status")
             )
-            + f"<td>{task_link(row.get('source_task_id'), 'source')}</td><td>{links}</td></tr>",
+            + f"<td>{task_link(row.get('source_task_id'), 'current source')}</td><td>{links}</td></tr>",
         )
     refresh = '<meta http-equiv="refresh" content="30">' if live else ""
     notice = (
@@ -57,7 +66,7 @@ th{{background:#f1f5f8}} tr:nth-child(even){{background:#f8fafc}} .table{{overfl
 <p><strong>Coverage:</strong> {escape(report.get("passed"))}/{escape(report.get("eligible"))} eligible workloads;
 {escape(report.get("excluded"))} excluded. {escape(report.get("coverage_definition"))}</p>
 <p>{notice}</p>
-<div class="table"><table><thead><tr><th>Workload</th><th>Coverage</th><th>Pass</th><th>Attempts</th><th>Status</th><th>Source</th><th>Replays</th></tr></thead>
+<div class="table"><table><thead><tr><th>Workload</th><th>Coverage</th><th>Pass</th><th>Attempts</th><th>Status</th><th>Current source</th><th>Attempt history</th></tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div></body></html>"""
 
 

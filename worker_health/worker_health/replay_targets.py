@@ -248,7 +248,6 @@ class TargetedReplayController(ReplayController):
         for row in data.get("rows", []):
             row["attempts"] = self.submission_count(row["key"])
             for task in row.get("tasks", []):
-                task["source_task_id"] = row["source_task_id"]
                 task.update(observations.get(task["task_id"], execution_evidence(task["task_id"], {})))
         return data
 

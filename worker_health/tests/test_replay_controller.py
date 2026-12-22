@@ -616,6 +616,37 @@ def test_report_has_evidence_and_exclusions_without_task_definitions(setup):
     assert '"definition":' not in json.dumps(data)
 
 
+def test_attempt_sources_and_immutable_original_definitions_survive_refresh(setup):
+    instance, jobs = setup
+    original = jobs[0]
+    key = instance.job_key(original)
+    instance.state.ensure_job(key, original.name, original.task_id)
+    instance.state.remember_source(key, original)
+    first_definition = deepcopy(original.task)
+    first_clone = {"extra": {"replay": {"sourceTaskId": original.task_id}}, "payload": {}}
+    instance.state.reserve(key, "first", first_clone, NOW.timestamp(), original.task_id, original.task)
+    newer = deepcopy(original)
+    newer.task_id = "new-source"
+    newer.completed = (NOW + timedelta(minutes=1)).isoformat()
+    newer.task["payload"]["env"]["REVISION"] = "new"
+    instance.state.remember_source(key, newer)
+    second_clone = {"extra": {"replay": {"sourceTaskId": newer.task_id}}, "payload": {}}
+    instance.state.reserve(key, "second", second_clone, NOW.timestamp() + 1, newer.task_id, newer.task)
+    legacy_clone = {"extra": {"replay": {"sourceTaskId": "legacy-source"}}, "payload": {}}
+    instance.state.reserve(key, "legacy", legacy_clone, NOW.timestamp() + 2)
+    instance.refresh_view()
+    row = next(row for row in instance.report()["rows"] if row["key"] == key)
+    assert [task["source_task_id"] for task in row["tasks"]] == [original.task_id, "new-source", "legacy-source"]
+    assert [task["source_definition_saved"] for task in row["tasks"]] == [True, True, False]
+    assert row["different_source_tasks"]
+    stored = instance.state.db.execute(
+        "SELECT definition FROM source_definitions WHERE task_id=?",
+        (original.task_id,),
+    ).fetchone()
+    assert json.loads(stored[0]) == first_definition
+    assert "REVISION" not in json.loads(stored[0])["payload"]["env"]
+
+
 def test_runner_exits_with_final_report_without_submitting(setup, mocker, tmp_path):
     from rich.console import Console
 

@@ -421,6 +421,10 @@ Reports include coverage and
 discovery details, settings, exclusions and missing scopes, per-workload
 attempts/successes/failures, task links, outstanding work, and an exit reason.
 Task entries distinguish existing tasks from submissions during this invocation.
+Each attempt links its actual source task; the HTML report flags workloads whose
+attempts used different source task IDs. A different ID does not necessarily mean
+a different build or inputs. Attempts created before this feature may lack an
+original source definition even when their source ID is available.
 Active reports also write `suggested-scopes.txt` alongside the canonical report
 and any `--report` copy. It contains only the currently suggested missing grants,
 one per line for copying into the client editor, and becomes empty when none
@@ -446,6 +450,11 @@ definitions, and suggested scopes are not uploaded.
 Each session's SQLite state preserves coverage, backoff, rate limits, workload
 identities, source task IDs, and in-flight work across restarts. Coverage
 counts this controller's tasks, not historical replays submitted by other tools.
+For newly reserved submissions it also preserves the original source task
+definition by task ID; reports omit those definitions. Existing submissions keep
+their recorded replay definitions and source IDs, but older original definitions
+cannot always be recovered. Resume a session to refresh its saved report with
+per-attempt provenance.
 Submissions are also recorded in the interactive picker's coverage database.
 Private state files retain exact replay definitions so an uncertain submission
 can be retried with the same task ID rather than creating a duplicate. A local

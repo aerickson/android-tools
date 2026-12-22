@@ -25,6 +25,28 @@ def test_report_escapes_content_and_links_only_task_ids():
     assert "#__quick_nav" in page and 'content:"Quick"' in page
 
 
+def test_report_displays_attempt_sources_and_mixed_sources():
+    page = publish.render_report(
+        {
+            "rows": [
+                {
+                    "name": "example",
+                    "source_task_id": "current",
+                    "different_source_tasks": True,
+                    "tasks": [
+                        {"task_id": "first", "source_task_id": "source-a", "state": "failed"},
+                        {"task_id": "second", "source_task_id": "source-b", "state": "completed"},
+                        {"task_id": "old", "state": "failed"},
+                    ],
+                },
+            ],
+        },
+    )
+    assert "Attempt 1" in page and "/tasks/first" in page and "/tasks/source-a" in page
+    assert "Attempt 2" in page and "/tasks/second" in page and "/tasks/source-b" in page
+    assert "Different source tasks" in page and "source —" in page
+
+
 def test_publish_creates_only_html_and_respects_quick_result(tmp_path, mocker):
     (tmp_path / "report.json").write_text(json.dumps({"rows": []}))
     mocker.patch("sys.argv", ["publish_replay_report.py", str(tmp_path), "--site", "test-replay"])

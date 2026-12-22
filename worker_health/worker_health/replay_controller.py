@@ -110,6 +110,9 @@ class ControllerState:
                 );
                 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value REAL NOT NULL);
                 CREATE TABLE IF NOT EXISTS observations (task_id TEXT PRIMARY KEY, evidence TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS source_definitions (
+                    task_id TEXT PRIMARY KEY, definition TEXT NOT NULL
+                );
             """)
             columns = {row[1] for row in self.db.execute("PRAGMA table_info(workloads)")}
             if "source_task_id" not in columns:
@@ -181,8 +184,13 @@ class ControllerState:
             (int(attempted), failures, now, now + delay, str(error), key),
         )
 
-    def reserve(self, key, task_id, definition, now):
+    def reserve(self, key, task_id, definition, now, source_id=None, source_definition=None):
         with self.db:
+            if source_id and source_definition is not None:
+                self.db.execute(
+                    "INSERT OR IGNORE INTO source_definitions (task_id, definition) VALUES (?, ?)",
+                    (source_id, json.dumps(source_definition)),
+                )
             self.db.execute(
                 "INSERT INTO tasks VALUES (?, ?, ?, 'reserved', ?)",
                 (task_id, key, json.dumps(definition), now),
@@ -535,7 +543,7 @@ class ReplayController:
                 self.message = f"DRY RUN: would submit {job.name}"
                 logger.info("%s", self.message)
                 return
-            self.state.reserve(key, task_id, definition, now.timestamp())
+            self.state.reserve(key, task_id, definition, now.timestamp(), job.task_id, source)
             row = next(row for row in self.state.active() if row["task_id"] == task_id)
             self.submit(row, now)
             self.outstanding += 1
@@ -717,8 +725,16 @@ class ReplayController:
             "confirmed": self.coverage_confirmed,
         }
         tasks = {}
-        for record in self.state.db.execute("SELECT task_id, workload, state, created FROM tasks ORDER BY created"):
+        saved_sources = {row[0] for row in self.state.db.execute("SELECT task_id FROM source_definitions")}
+        for record in self.state.db.execute(
+            "SELECT task_id, workload, state, created, definition FROM tasks ORDER BY created, rowid",
+        ):
             task = dict(record)
+            definition = json.loads(task.pop("definition"))
+            source_id = definition.get("extra", {}).get("replay", {}).get("sourceTaskId")
+            task["source_task_id"] = source_id
+            task["source_url"] = f"https://firefox-ci-tc.services.mozilla.com/tasks/{source_id}" if source_id else None
+            task["source_definition_saved"] = source_id in saved_sources
             task["url"] = f"https://firefox-ci-tc.services.mozilla.com/tasks/{task['task_id']}"
             task["this_invocation"] = task["task_id"] not in getattr(self, "initial_task_ids", set())
             tasks.setdefault(task["workload"], []).append(task)
@@ -742,6 +758,7 @@ class ReplayController:
                 tasks=tasks.get(row["key"], []),
             )
             row["failures"] = sum(t["state"] in ("failed", "exception", "rejected") for t in row["tasks"])
+            row["different_source_tasks"] = len({t["source_task_id"] for t in row["tasks"] if t["source_task_id"]}) > 1
             row["latest_outcome"] = row["tasks"][-1]["state"] if row["tasks"] else None
         data["outstanding_tasks"] = [t for group in tasks.values() for t in group if t["state"] in ACTIVE]
         return data
