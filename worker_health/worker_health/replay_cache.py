@@ -9,7 +9,7 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
-from worker_health.replay_picker import Discovery, ReplayJob
+from worker_health.replay_picker import Discovery, ReplayJob, is_replay_task
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +31,9 @@ def load_discovery(pool, minutes):
         # Older caches did not record whether batch API responses were partial.
         data.setdefault("complete", False)
         jobs = [ReplayJob(**entry) for entry in data.pop("jobs")]
+        # Old caches can contain replays; refresh rather than use stale counts.
+        if any(is_replay_task(job.task) for job in jobs):
+            return None
         data["cached_at"] = cached["saved_at"]
         return Discovery(jobs=jobs, **data)
     except FileNotFoundError:

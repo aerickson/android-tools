@@ -41,3 +41,16 @@ def test_cache_write_failure_is_nonfatal(mocker):
     mocker.patch.object(replay_cache, "cache_path", return_value=mocker.Mock())
     replay_cache.cache_path.return_value.parent.mkdir.side_effect = PermissionError("denied")
     replay_cache.save_discovery(POOL, Discovery([], 0, 0, 0, 0))
+
+
+def test_cached_replay_forces_fresh_discovery(mocker, tmp_path):
+    mocker.patch.object(replay_cache, "cache_path", return_value=tmp_path / "history.json")
+    job = ReplayJob(
+        "id",
+        {"metadata": {"name": "talos"}, "extra": {"replay": {"sourceTaskId": "source"}}},
+        "2026-11-05T00:00:00Z",
+        1,
+        "host",
+    )
+    replay_cache.save_discovery(POOL, Discovery([job], 1, 1, 1, 0))
+    assert replay_cache.load_discovery(POOL, 10) is None

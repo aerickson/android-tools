@@ -301,7 +301,11 @@ with `--worker-active-minutes`, `--tasks-per-worker`, `--poll-interval`, and
 Source history is refreshed every 10 minutes (`--source-refresh-minutes`). As
 with the interactive picker, discovery groups workload types by name and scopes,
 uses their latest completed source tasks, and sees bounded recent worker
-history. Every discovered type is retained for the lifetime of its session,
+history. Automatic discovery excludes diagnostic replay tasks using the
+`extra.replay.sourceTaskId` marker. Previously saved
+replay sources are also excluded from automatic scheduling and coverage; their
+task history is retained. Explicit task-ID selection remains available.
+Every other discovered type is retained for the lifetime of its session,
 including across restarts. The session saves full source definitions and their
 observed completion evidence. Types absent from the latest scan show
 `saved source available` when idle and can still be replayed from that definition;

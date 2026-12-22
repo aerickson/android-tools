@@ -145,6 +145,27 @@ def test_scope_variants_are_separate_workloads(mocker):
     assert len(discover_jobs(queue, manager, POOL).jobs) == 2
 
 
+def test_discovery_excludes_marked_replays_but_not_similarly_named_jobs(mocker):
+    manager, queue = mocker.Mock(), mocker.Mock()
+    manager.listWorkers.return_value = {"workers": [{"workerGroup": "g", "workerId": "one"}]}
+    manager.getWorker.return_value = {"recentTasks": [{"taskId": value} for value in ("a", "b", "c", "d")]}
+    queue.statuses.return_value = {"statuses": [status(value) for value in ("a", "b", "c", "d")]}
+    marked = task("different name")
+    marked["extra"] = {"replay": {"sourceTaskId": "original"}}
+    queue.tasks.return_value = {
+        "tasks": [
+            {"taskId": "a", "task": marked},
+            {"taskId": "b", "task": task("Replay: talos")},
+            {"taskId": "c", "task": task("Replay: Replay: talos")},
+            {"taskId": "d", "task": task("talos replay: benchmark")},
+        ],
+    }
+    result = discover_jobs(queue, manager, POOL)
+    assert {job.task_id for job in result.jobs} == {"b", "c", "d"}
+    assert result.eligible_tasks == 3
+    assert result.complete
+
+
 def test_expired_worker_history_keeps_latest_task_and_reports_partial_results(mocker, caplog):
     manager, queue = mocker.Mock(), mocker.Mock()
     manager.listWorkers.return_value = {

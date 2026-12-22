@@ -114,6 +114,8 @@ def collect_log_evidence(queue, task_id, run):
 
 
 class TargetedReplayController(ReplayController):
+    exclude_replay_sources = False
+
     def job_key(self, job):
         return json.dumps([*json.loads(workload_key(self.args.from_pool, job)), job.task_id])
 

@@ -28,7 +28,7 @@ from rich.text import Text
 from worker_health.replay_cache import load_discovery, save_discovery
 from worker_health.replay_coverage import remember_results, remember_submission
 from worker_health.replay_permissions import permission_summary
-from worker_health.replay_picker import ReplayJob, discover_jobs, missing_scopes
+from worker_health.replay_picker import ReplayJob, discover_jobs, is_replay_task, missing_scopes
 
 ACTIVE = ("reserved", "pending", "running", "unscheduled")
 TERMINAL = ("completed", "failed", "exception")
@@ -202,6 +202,8 @@ class ControllerState:
 
 
 class ReplayController:
+    exclude_replay_sources = True
+
     def __init__(self, queue, manager, auth, state, args, clock=None, stop_requested=None):
         self.queue, self.manager, self.auth, self.state, self.args = queue, manager, auth, state, args
         self.jobs = []
@@ -251,6 +253,8 @@ class ReplayController:
         else:
             self.progress("Using cached source discovery")
         self.progress(f"Updating coverage for {len(discovery.jobs)} source workloads")
+        if any(is_replay_task(job.task) for job in discovery.jobs):
+            discovery = replace(discovery, jobs=[job for job in discovery.jobs if not is_replay_task(job.task)])
         for job in discovery.jobs:
             key = self.job_key(job)
             self.state.ensure_job(key, job.name, last_seen=now.isoformat())
@@ -295,7 +299,7 @@ class ReplayController:
             source, name, scopes = json.loads(key)[:3]
             if source == self.args.from_pool:
                 saved = ReplayJob(**json.loads(history["source_job"])) if history.get("source_job") else None
-                self.known_jobs[key] = (
+                job = (
                     saved
                     or current.get(key)
                     or ReplayJob(
@@ -306,6 +310,8 @@ class ReplayController:
                         "-",
                     )
                 )
+                if not self.exclude_replay_sources or not is_replay_task(job.task):
+                    self.known_jobs[key] = job
 
     def progress(self, message):
         if self.stop_requested():
@@ -417,6 +423,11 @@ class ReplayController:
         reserved = [row for row in self.state.active() if row["state"] == "reserved"]
         if reserved:
             row = reserved[0]
+            history = self.state.history(row["workload"])
+            saved = json.loads(history["source_job"]) if history["source_job"] else None
+            if self.exclude_replay_sources and saved and is_replay_task(saved["task"]):
+                self.message = "Uncertain replay-source submission requires manual review; no retry submitted"
+                return
             if self.outstanding - len(reserved) >= self.limit:
                 self.message = "Waiting for capacity to retry an uncertain submission"
                 return
@@ -425,8 +436,6 @@ class ReplayController:
                 self.message = "Uncertain submission lacks scopes; waiting for permissions"
                 return
             source_id = definition["extra"]["replay"]["sourceTaskId"]
-            history = self.state.history(row["workload"])
-            saved = json.loads(history["source_job"]) if history["source_job"] else None
             status = {"state": "completed"} if saved and saved["task_id"] == source_id else None
             try:
                 check_inputs(self.queue, definition, source_id, now, status=status, progress=self.progress)

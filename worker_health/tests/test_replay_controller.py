@@ -95,6 +95,42 @@ def test_worker_activity_pagination_deduplication_and_quarantine(mocker):
     assert manager.listWorkers.call_args.kwargs == {"continuationToken": "next"}
 
 
+def test_saved_replay_source_is_not_rescheduled_or_counted(setup):
+    instance, jobs = setup
+    replay = deepcopy(jobs[0])
+    replay.task_id = "replay-source"
+    replay.task["metadata"]["name"] = "Replay: Talos"
+    replay.task["extra"] = {"replay": {"sourceTaskId": "original"}}
+    key = instance.job_key(replay)
+    instance.state.ensure_job(key, replay.name, replay.task_id)
+    instance.state.remember_source(key, replay)
+    instance.refresh_view()
+    assert key not in instance.known_jobs
+    assert instance.state.history(key) is not None
+    instance.tick()
+    assert all(
+        call.args[1]["extra"]["replay"]["sourceTaskId"] != replay.task_id
+        for call in instance.queue.createTask.call_args_list
+    )
+
+
+def test_uncertain_replay_source_is_not_resubmitted(setup):
+    instance, jobs = setup
+    replay = deepcopy(jobs[0])
+    replay.task_id = "replay-source"
+    replay.task["metadata"]["name"] = "Replay: Talos"
+    replay.task["extra"] = {"replay": {"sourceTaskId": "original"}}
+    key = instance.job_key(replay)
+    instance.state.ensure_job(key, replay.name, replay.task_id)
+    instance.state.remember_source(key, replay)
+    instance.state.reserve(key, "reserved-task", {"deadline": (NOW + timedelta(days=1)).isoformat()}, NOW.timestamp())
+    instance.queue.status.side_effect = rest_error(404)
+    instance.tick()
+    instance.queue.createTask.assert_not_called()
+    assert "manual review" in instance.message
+    assert instance.state.active()[0]["task_id"] == "reserved-task"
+
+
 @pytest.mark.parametrize("workers,pending,running", [(0, 0, 0), (1, 1, 0), (1, 0, 1), (2, 1, 1)])
 def test_never_exceeds_capacity_including_other_submitters(setup, workers, pending, running):
     instance, _ = setup

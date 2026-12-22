@@ -16,6 +16,13 @@ LEVEL_PATTERN = re.compile(r"level-(\d+)(?=[/\-]|$)")
 PRIORITIES = ("highest", "very-high", "high", "medium", "low", "very-low", "lowest")
 
 
+def is_replay_task(task):
+    """Identify diagnostic replays by their structured source provenance."""
+    extra = task.get("extra") or {}
+    replay = extra.get("replay") if isinstance(extra, dict) else None
+    return isinstance(replay, dict) and bool(replay.get("sourceTaskId"))
+
+
 def level_one_problem(task):
     """Require positive level-1 evidence and reject conflicting resource levels."""
     env_level = str(task.get("payload", {}).get("env", {}).get("MOZ_SCM_LEVEL", ""))
@@ -154,7 +161,7 @@ def discover_jobs(queue, manager, pool, progress=lambda message: None):
     for entry in definitions:
         task = entry["task"]
         task_pool = task.get("taskQueueId") or f"{task.get('provisionerId')}/{task.get('workerType')}"
-        if task_pool != pool or level_one_problem(task):
+        if task_pool != pool or is_replay_task(task) or level_one_problem(task):
             continue
         status = statuses[entry["taskId"]]
         run = next((run for run in reversed(status.get("runs", [])) if run.get("state") == "completed"), {})
