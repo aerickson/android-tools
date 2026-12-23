@@ -334,13 +334,13 @@ there is no rolling expiration of types within a session.
 Types without a successful session replay are prioritized; ties
 rotate by fewest attempts and oldest attempt, with equally ranked types shuffled
 for variety in the initial sweep. A type has at most one controller
-replay in flight. By default, covered types are not replayed again: once all
-eligible types have succeeded, submissions pause while monitoring and discovery
-continue. With submissions enabled, newly discovered uncovered name/scope variants resume scheduling;
-new source tasks for an already-covered type do not. Use
-`--no-stop-on-full-coverage` for continuous rotation, or
-`--exit-on-full-coverage` to exit successfully at the first confirmed full
-coverage point. Exit is off by default and works independently of pausing.
+replay in flight. Each type is scheduled up to the attempt target, with one
+additional retry after a failure. By default, once all eligible types have
+succeeded and the attempt sweep is finished, submissions pause while monitoring
+and discovery continue. Newly discovered types can resume scheduling when
+submissions are enabled. Use `--no-stop-on-full-coverage` to keep monitoring
+without the coverage pause, or `--exit-on-full-coverage` to exit after a
+successful sweep. Exit is off by default and works independently of pausing.
 Types missing scopes are skipped and counted separately. Invalid inputs and failed tasks
 receive an exponential retry delay starting at five minutes and capped at one
 hour (`--failure-backoff` sets the initial delay).
@@ -353,10 +353,10 @@ Current permissions, level-1 restrictions, dependencies, and artifacts are still
 validated before submission; saving a definition does not extend input lifetimes.
 
 The live table shows active workers, outstanding tasks, and per-type successes,
-attempts, and readiness. A separate Coverage column shows green `passed`, red
-`unsuccessful`, cyan `awaiting result`, or dim `untested`; Status describes
-scheduling readiness independently, so a passed type can still be ready to run
-again. In-flight rows show running or queued status and an Elapsed column:
+attempts, and readiness. Rows are green for `passed`, red for `unsuccessful`,
+cyan for `awaiting result`, or dim for `untested`. A running task is always cyan,
+while its Coverage and Status text still shows the previous outcome and current
+state. A passed type can still be ready to run again. In-flight rows show running or queued status and an Elapsed column:
 running time uses the current run's actual start timestamp, while queued time
 is measured from submission. Timers update between API polls, and restarting
 recovers running start timestamps from Taskcluster.

@@ -486,7 +486,11 @@ class Dashboard:
         )
         for y, key in enumerate(self.order[self.tasks.top : self.tasks.top + task_height], len(header) + 3):
             row = by_key[key]
-            color = {"passed": 1, "unsuccessful": 2, "awaiting result": 3}.get(row["coverage"], 0)
+            color = (
+                3
+                if row["status"] == "running"
+                else {"passed": 1, "unsuccessful": 2, "awaiting result": 3}.get(row["coverage"], 0)
+            )
             style = self.colors.get(color, 0)
             if key == self.tasks.selected:
                 style |= curses.A_REVERSE if self.focus == 0 else curses.A_BOLD

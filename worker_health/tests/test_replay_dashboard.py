@@ -656,3 +656,37 @@ def test_manual_retry_key_queues_selected_failure_without_enabling_submissions(m
     view.screen(screen)
     assert args.manual_retry_requests.get_nowait() == row["key"]
     assert args.replay_wake.is_set() and not args.submissions_enabled
+
+
+def test_running_rows_are_cyan_regardless_of_coverage(mocker):
+    args = SimpleNamespace(from_pool="source/pool", queue="target/pool")
+    rows = [
+        {
+            "key": name,
+            "name": name,
+            "coverage": coverage,
+            "status": status,
+            "successes": "1",
+            "attempts": "2",
+            "elapsed": "-",
+        }
+        for name, coverage, status in (
+            ("running-passed", "passed", "running"),
+            ("running-failed", "unsuccessful", "running"),
+            ("idle-passed", "passed", "ready"),
+            ("idle-failed", "unsuccessful", "ready"),
+        )
+    ]
+    view = Dashboard(args, LogBuffer(), lambda: {"rows": rows}, threading.Event(), threading.Event())
+    view.colors = {1: 1, 2: 2, 3: 3}
+    view.focus = 1
+    screen = mocker.Mock()
+    screen.getmaxyx.return_value = (30, 160)
+    view.draw(screen)
+    styles = {}
+    for call in screen.addnstr.call_args_list:
+        text, style = call.args[2], call.args[4]
+        for row in rows:
+            if row["name"] in text:
+                styles[row["name"]] = style & 0xFF
+    assert styles == {"running-passed": 3, "running-failed": 3, "idle-passed": 1, "idle-failed": 2}
