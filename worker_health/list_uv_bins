@@ -7,5 +7,18 @@
 set -e
 #set -x
 
-# Your code here
+# Banner rendered in the pagga font (3 rows).
+if [ -t 1 ]; then
+    printf '\033[1;36m'
+fi
+cat <<'EOF'
+=== Font: pagga (height: 3 rows) ===
+░█░░░▀█▀░█▀▀░▀█▀░░░█░█░█░█░░░█▀▄░▀█▀░█▀█░█▀▀
+░█░░░░█░░▀▀█░░█░░░░█░█░▀▄▀░░░█▀▄░░█░░█░█░▀▀█
+░▀▀▀░▀▀▀░▀▀▀░░▀░░░░░▀▀▀░░▀░░░░▀▀░░▀▀▀░▀░▀░▀▀▀
+EOF
+if [ -t 1 ]; then
+    printf '\033[0m'
+fi
+printf '\n'
 uv run python -c 'import tomllib; print(*tomllib.load(open("pyproject.toml", "rb"))["project"]["scripts"], sep="\n")'
