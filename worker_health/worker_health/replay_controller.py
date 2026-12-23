@@ -26,6 +26,7 @@ from rich.table import Table
 from rich.text import Text
 
 from worker_health.replay_cache import load_discovery, save_discovery
+from worker_health.replay_checksum import instrument
 from worker_health.replay_coverage import remember_results, remember_submission
 from worker_health.replay_permissions import permission_summary
 from worker_health.replay_picker import ReplayJob, discover_jobs, is_replay_task, missing_scopes
@@ -360,8 +361,46 @@ class ReplayController:
                 self.observed_statuses.pop(row["task_id"], None)
                 remember_results(self.args.queue, {row["task_id"]: {"state": state}})
 
+        # Terminal tasks leave the active set. Retry one unavailable log per cycle.
+        if getattr(self.args, "record_worker_checksum", False):
+            pending_rows = self.state.db.execute(
+                "SELECT tasks.task_id FROM tasks JOIN observations USING (task_id) "
+                "WHERE tasks.state IN ('completed', 'failed', 'exception') "
+                'AND observations.evidence LIKE \'%"log_evidence_status": "unavailable"%\' ORDER BY tasks.task_id',
+            ).fetchall()
+            if pending_rows:
+                index = getattr(self, "checksum_retry_index", 0) % len(pending_rows)
+                self.checksum_retry_index = index + 1
+                pending = pending_rows[index]
+                try:
+                    status = self.queue.status(pending["task_id"])["status"]
+                    self.record_observation(pending, status)
+                except taskcluster.exceptions.TaskclusterFailure:
+                    logger.warning("Could not refresh checksum evidence for %s", pending["task_id"])
+
     def record_observation(self, row, status):
-        pass
+        if not getattr(self.args, "record_worker_checksum", False) and not getattr(self.args, "task_ids", []):
+            return
+        # Imported lazily because the targeted controller derives from this class.
+        from worker_health.replay_targets import collect_log_evidence, execution_evidence
+
+        evidence = execution_evidence(row["task_id"], status)
+        previous = self.state.db.execute(
+            "SELECT evidence FROM observations WHERE task_id=?",
+            (row["task_id"],),
+        ).fetchone()
+        previous_runs = {run["run_id"]: run for run in json.loads(previous[0])["runs"]} if previous else {}
+        for run in evidence["runs"]:
+            saved = previous_runs.get(run["run_id"], {})
+            status_fields = {"run_id", "worker_id", "worker_group", "state", "reason_resolved", "started", "resolved"}
+            run.update({key: value for key, value in saved.items() if key not in status_fields})
+            if run["state"] in TERMINAL and saved.get("log_evidence_status") != "sampled":
+                collect_log_evidence(self.queue, row["task_id"], run)
+        with self.state.db:
+            self.state.db.execute(
+                "INSERT OR REPLACE INTO observations VALUES (?, ?)",
+                (row["task_id"], json.dumps(evidence)),
+            )
 
     def submit(self, row, now):
         if self.stop_requested() or not getattr(self.args, "submissions_enabled", False):
@@ -505,6 +544,11 @@ class ReplayController:
                 )
                 task_id = gen_task_id()
                 definition = clone_task(source, job.task_id, task_id, self.args.queue, now)
+                if getattr(self.args, "record_worker_checksum", False):
+                    checksum_status = instrument(definition, source)
+                    definition["extra"]["replay"]["workerChecksum"] = checksum_status
+                    if checksum_status != "instrumented":
+                        logger.warning("Checksum unavailable for %s: %s", job.name, checksum_status)
             except (ValueError, KeyError, taskcluster.exceptions.TaskclusterFailure) as exc:
                 if not self.args.dry_run:
                     with self.state.db:
@@ -732,12 +776,20 @@ class ReplayController:
             task = dict(record)
             definition = json.loads(task.pop("definition"))
             source_id = definition.get("extra", {}).get("replay", {}).get("sourceTaskId")
+            if getattr(self.args, "record_worker_checksum", False):
+                task["worker_checksum_instrumentation"] = (
+                    definition.get("extra", {}).get("replay", {}).get("workerChecksum", "unknown")
+                )
             task["source_task_id"] = source_id
             task["source_url"] = f"https://firefox-ci-tc.services.mozilla.com/tasks/{source_id}" if source_id else None
             task["source_definition_saved"] = source_id in saved_sources
             task["url"] = f"https://firefox-ci-tc.services.mozilla.com/tasks/{task['task_id']}"
             task["this_invocation"] = task["task_id"] not in getattr(self, "initial_task_ids", set())
             tasks.setdefault(task["workload"], []).append(task)
+        observations = {row[0]: json.loads(row[1]) for row in self.state.db.execute("SELECT * FROM observations")}
+        for group in tasks.values():
+            for task in group:
+                task.update(observations.get(task["task_id"], {}))
         jobs = self.known_jobs
         for row in data["rows"]:
             history = self.histories.get(row["key"], {})

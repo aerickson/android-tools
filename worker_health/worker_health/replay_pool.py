@@ -193,6 +193,12 @@ viewing works offline. See "Replay client scopes" in README.md for scope details
         action="store_true",
         help="Check permissions and inputs without submitting tasks",
     )
+    scheduling.add_argument(
+        "--record-worker-checksum",
+        action="store_true",
+        default=None,
+        help="Record the observed Linux Generic Worker binary checksum (new sessions only)",
+    )
     scheduling.add_argument("--once", action="store_true", help="Run one scheduling cycle and exit")
 
     output = parser.add_argument_group("Output")
@@ -282,6 +288,14 @@ def select_session(args, interactive):
             if args.resume:
                 raise ValueError("No matching session to resume; use --new-session to start one")
             session = create_session(args.from_pool, args.queue)
+    config = session.configuration()
+    saved_checksum = config.get("record_worker_checksum", False)
+    if existing and args.record_worker_checksum and not saved_checksum:
+        raise ValueError("Checksum recording is fixed at session creation; start a new session")
+    if not existing:
+        saved_checksum = bool(args.record_worker_checksum)
+        write_json(session.path / "session.json", {**config, "record_worker_checksum": saved_checksum})
+    args.record_worker_checksum = saved_checksum
     configure_targets(args, session, existing)
     if not args.task_ids:
         apply_preferences(args)

@@ -11,7 +11,7 @@ from rich.console import Group
 from rich.table import Table
 from rich.text import Text
 
-from worker_health.replay_controller import TERMINAL, ReplayController, workload_key
+from worker_health.replay_controller import ReplayController, workload_key
 from worker_health.replay_picker import Discovery, ReplayJob, level_one_problem
 from worker_health.replay_sessions import write_json
 
@@ -60,6 +60,8 @@ def execution_evidence(task_id, status):
                 "expected_worker_version": "unknown",
                 "verified_worker_version": "unknown",
                 "worker_version_source": "unknown",
+                "worker_checksum_sha256": "unknown",
+                "worker_checksum_source": "unknown",
                 "failure_signature": "unknown",
                 "failure_signature_source": "unknown",
             }
@@ -98,6 +100,15 @@ def collect_log_evidence(queue, task_id, run):
                 "artifact": url,
                 "line": f"[taskcluster] Worker Image Version: {versions[0]}",
             }
+        checksums = [
+            match.group(1).lower()
+            for line in lines
+            if (match := re.fullmatch(r"\[replay-worker-checksum\] sha256=([0-9a-fA-F]{64})", line.strip()))
+        ]
+        markers = [line for line in lines if line.strip().startswith("[replay-worker-checksum]")]
+        if len(markers) == 1 and len(checksums) == 1:
+            run["worker_checksum_sha256"] = checksums[0]
+            run["worker_checksum_source"] = {"artifact": url, "line": markers[0].strip()}
         if run["state"] in ("failed", "exception"):
             errors = [
                 line[:500]
@@ -181,27 +192,6 @@ class TargetedReplayController(ReplayController):
         self.exit_ready = done and not self.state.active()
         self.paused = done
         return done and not any(row["state"] == "reserved" for row in self.state.active())
-
-    def record_observation(self, row, status):
-        evidence = execution_evidence(row["task_id"], status)
-        previous = self.state.db.execute(
-            "SELECT evidence FROM observations WHERE task_id=?",
-            (row["task_id"],),
-        ).fetchone()
-        previous_runs = {run["run_id"]: run for run in json.loads(previous[0])["runs"]} if previous else {}
-        for run in evidence["runs"]:
-            saved = previous_runs.get(run["run_id"], {})
-            if saved.get("log_evidence_status"):
-                run.update(
-                    {key: value for key, value in saved.items() if key not in ("state", "reason_resolved", "resolved")},
-                )
-            elif run["state"] in TERMINAL:
-                collect_log_evidence(self.queue, row["task_id"], run)
-        with self.state.db:
-            self.state.db.execute(
-                "INSERT OR REPLACE INTO observations VALUES (?, ?)",
-                (row["task_id"], json.dumps(evidence)),
-            )
 
     def tick(self, now=None):
         super().tick(now)

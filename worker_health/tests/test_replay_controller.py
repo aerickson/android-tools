@@ -1144,3 +1144,50 @@ def test_targeted_cli_preview_dry_run_then_resume_keeps_cap(mocker, setup, tmp_p
     assert cli.main() == 0
     assert instance.queue.createTask.call_count == 1
     assert session.report()["exit_reason"] == "targeted_batch_finished"
+
+
+def test_checksum_opt_in_is_submitted_and_reported_per_run(setup, mocker):
+    instance, jobs = setup
+    instance.args.record_worker_checksum = True
+    instance.tick()
+    task_id, definition = instance.queue.createTask.call_args.args
+    assert definition["payload"]["command"][1:] == jobs[0].task["payload"]["command"]
+    assert definition["extra"]["replay"]["workerChecksum"] == "instrumented"
+    response = mocker.MagicMock()
+    response.__enter__.return_value = response
+    response.iter_content.return_value = [f"[replay-worker-checksum] sha256={'a' * 64}\n".encode()]
+    mocker.patch("worker_health.replay_targets.requests.get", return_value=response)
+    instance.queue.buildUrl.return_value = "https://example.test/log"
+    instance.queue.status.return_value = {
+        "status": {
+            "state": "completed",
+            "runs": [
+                {"runId": 0, "workerId": "actual-worker", "workerGroup": "actual-group", "state": "completed"},
+            ],
+        },
+    }
+    instance.reconcile(NOW)
+    instance.refresh_view()
+    report = instance.report()
+    task = next(task for row in report["rows"] for task in row["tasks"] if task["task_id"] == task_id)
+    assert task["runs"][0]["worker_id"] == "actual-worker"
+    assert task["runs"][0]["worker_checksum_sha256"] == "a" * 64
+    assert task["runs"][0]["worker_checksum_source"]["artifact"] == "https://example.test/log"
+
+
+def test_refreshed_run_identity_does_not_get_overwritten_by_saved_evidence(setup, mocker):
+    instance, _ = setup
+    instance.args.record_worker_checksum = True
+    mocker.patch(
+        "worker_health.replay_targets.collect_log_evidence",
+        side_effect=lambda q, t, run: run.update(
+            log_evidence_status="sampled",
+            worker_checksum_sha256="a" * 64,
+        ),
+    )
+    row = {"task_id": "task"}
+    instance.record_observation(row, {"runs": [{"runId": 0, "state": "completed"}]})
+    instance.record_observation(row, {"runs": [{"runId": 0, "state": "completed", "workerId": "actual"}]})
+    saved = json.loads(instance.state.db.execute("SELECT evidence FROM observations").fetchone()[0])
+    assert saved["runs"][0]["worker_id"] == "actual"
+    assert saved["runs"][0]["worker_checksum_sha256"] == "a" * 64

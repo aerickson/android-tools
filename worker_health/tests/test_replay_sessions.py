@@ -342,3 +342,19 @@ def test_missing_database_cannot_silently_reset_session(mocker):
     queue.assert_not_called()
     assert session.report_path.read_bytes() == before
     assert not session.state_path.exists()
+
+
+def test_checksum_setting_is_fixed_and_restored_on_resume(mocker):
+    args = arguments(mocker, "--from", SOURCE, "--to", DESTINATION, "--record-worker-checksum")
+    session = cli.select_session(args, False)
+    assert session.configuration()["record_worker_checksum"] is True
+    resumed = arguments(mocker, "--session", str(session.path), "--resume")
+    cli.select_session(resumed, False)
+    assert resumed.record_worker_checksum is True
+
+
+def test_checksum_cannot_be_enabled_on_existing_session(mocker):
+    session = make_session(mocker)
+    args = arguments(mocker, "--session", str(session.path), "--resume", "--record-worker-checksum")
+    with pytest.raises(ValueError, match="fixed at session creation"):
+        cli.select_session(args, False)

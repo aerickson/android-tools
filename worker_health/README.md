@@ -773,3 +773,21 @@ pool suffixes do not establish the image version. Expected and verified image
 versions remain `unknown` without applicable evidence; this implementation does
 not infer versions from pool names. Results describe the selected batch and do
 not establish coverage of the whole pool or every worker.
+
+For new coverage or fixed-target sessions, `--record-worker-checksum` adds an
+optional, best-effort diagnostic before the original workload commands. It is
+saved with the session and restored on resume. It supports Linux tasks tagged
+`worker-implementation: generic-worker` with a Linux Treeherder platform and a
+Generic Worker command list of argument arrays. Other payloads are left
+unchanged and identified as unsupported in the report. The diagnostic uses
+`python3` and `/proc` to find a single running Generic Worker controller and
+hash its executable, adding process discovery and a binary read at task start.
+Missing tools, inaccessible binaries, or absent or ambiguous controllers yield
+an unknown result without failing the workload.
+
+Each observed run records `worker_checksum_sha256` and its log evidence source
+alongside the actual run and worker identity. A missing, inaccessible, truncated,
+or ambiguous log can leave the checksum unknown; unavailable logs are retried
+while the session continues. The checksum is operational build provenance, not
+an attestation of the running process. The option does not submit tasks or turn
+on submissions by itself.
