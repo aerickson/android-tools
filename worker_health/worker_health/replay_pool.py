@@ -197,7 +197,7 @@ viewing works offline. See "Replay client scopes" in README.md for scope details
         "--record-worker-checksum",
         action="store_true",
         default=None,
-        help="Record the observed Linux Generic Worker binary checksum (new sessions only)",
+        help="Record the observed Linux Generic Worker binary checksum in new submissions",
     )
     scheduling.add_argument("--once", action="store_true", help="Run one scheduling cycle and exit")
 
@@ -291,7 +291,10 @@ def select_session(args, interactive):
     config = session.configuration()
     saved_checksum = config.get("record_worker_checksum", False)
     if existing and args.record_worker_checksum and not saved_checksum:
-        raise ValueError("Checksum recording is fixed at session creation; start a new session")
+        if not args.resume:
+            raise ValueError("Resume the session to enable checksum recording")
+        args.persist_worker_checksum = True
+        saved_checksum = True
     if not existing:
         saved_checksum = bool(args.record_worker_checksum)
         write_json(session.path / "session.json", {**config, "record_worker_checksum": saved_checksum})
@@ -340,6 +343,9 @@ def run_controller(args, console, stop=None, publish=None):
             raise ValueError("Session database is missing; view the saved report or start a new session")
         database_path = session.state_path if session else state_path(args.queue)
         with ControllerState(database_path, lock_path=str(state_path(args.queue)) + ".lock") as state:
+            if session and getattr(args, "persist_worker_checksum", False):
+                config = session.configuration()
+                write_json(session.path / "session.json", {**config, "record_worker_checksum": True})
             report = ReplayReport(args)
             args.replay_report = report
             data = dict(report.latest)

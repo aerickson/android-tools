@@ -353,8 +353,25 @@ def test_checksum_setting_is_fixed_and_restored_on_resume(mocker):
     assert resumed.record_worker_checksum is True
 
 
-def test_checksum_cannot_be_enabled_on_existing_session(mocker):
+def test_checksum_can_be_enabled_on_resume_after_lock_is_acquired(mocker):
+    from rich.console import Console
+
     session = make_session(mocker)
     args = arguments(mocker, "--session", str(session.path), "--resume", "--record-worker-checksum")
-    with pytest.raises(ValueError, match="fixed at session creation"):
+    cli.select_session(args, False)
+    assert args.record_worker_checksum is True
+    assert not session.configuration().get("record_worker_checksum", False)
+    mocker.patch.object(cli, "queue_client", side_effect=ValueError("offline"))
+    assert cli.run_controller(args, Console()) == 1
+    assert session.configuration()["record_worker_checksum"] is True
+    resumed = arguments(mocker, "--session", str(session.path), "--resume")
+    cli.select_session(resumed, False)
+    assert resumed.record_worker_checksum is True
+
+
+def test_viewing_does_not_enable_checksum(mocker):
+    session = make_session(mocker)
+    args = arguments(mocker, "--session", str(session.path), "--record-worker-checksum")
+    with pytest.raises(ValueError, match="Resume the session"):
         cli.select_session(args, False)
+    assert not session.configuration().get("record_worker_checksum", False)

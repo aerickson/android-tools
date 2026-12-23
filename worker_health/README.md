@@ -774,9 +774,10 @@ versions remain `unknown` without applicable evidence; this implementation does
 not infer versions from pool names. Results describe the selected batch and do
 not establish coverage of the whole pool or every worker.
 
-For new coverage or fixed-target sessions, `--record-worker-checksum` adds an
+For new or resumed coverage or fixed-target sessions, `--record-worker-checksum` adds an
 optional, best-effort diagnostic before the original workload commands. It is
-saved with the session and restored on resume. It supports Linux tasks tagged
+saved with the session and restored on resume. When enabled on resume, it applies
+to new submissions; existing task definitions are unchanged. It supports Linux tasks tagged
 `worker-implementation: generic-worker` with a Linux Treeherder platform and a
 Generic Worker command list of argument arrays. Other payloads are left
 unchanged and identified as unsupported in the report. The diagnostic uses
