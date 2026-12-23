@@ -290,6 +290,11 @@ class Dashboard:
                     self.info_open = True
                     self.info_top = 0
                     continue
+                if key in (ord("w"), ord("W")):
+                    path = report_path(self.args, self.get_snapshot())
+                    if path:
+                        threading.Thread(target=self.open_report, args=(path,), daemon=True).start()
+                    continue
                 if key in (ord("o"), ord("O")):
                     row = next(
                         (row for row in self.get_snapshot().get("rows", []) if row["key"] == self.tasks.selected),
@@ -509,7 +514,7 @@ class Dashboard:
             frame = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[int(time.monotonic() * 10) % 10]
             message = f"{frame} {message}"
         line(height - 3, message, self.colors.get(3, 0))
-        line(height - 1, "O: open task | I: info | P: permissions | Tab: pane | ?: help | Q: stop", curses.A_DIM)
+        line(height - 1, "O: task | W: report | I: info | P: permissions | Tab: pane | ?: help | Q: stop", curses.A_DIM)
         if refresh:
             screen.refresh()
 
@@ -633,7 +638,7 @@ class Dashboard:
             commands = [
                 "O             Open the selected task",
                 "I / P         Open session info / permissions",
-                "I then W      Open the web report",
+                "W             Open the web report",
                 "P then O      Open the Firefox CI client page",
                 "",
                 "Tab           Switch task and log panes",

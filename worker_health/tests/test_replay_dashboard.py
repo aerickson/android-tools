@@ -586,7 +586,7 @@ def test_dashboard_help_lists_report_and_scrolls_in_small_terminal(mocker):
         key = next(keys)
         if key == curses.KEY_END:
             assert view.help_limit > 0
-            assert any("I then W" in str(call) for call in screen.addnstr.call_args_list)
+            assert any("W             Open the web report" in str(call) for call in screen.addnstr.call_args_list)
         if key == ord("?") and view.help_open:
             assert view.help_top == view.help_limit
             assert any("Raise successes" in str(call) for call in screen.addnstr.call_args_list)
@@ -594,3 +594,21 @@ def test_dashboard_help_lists_report_and_scrolls_in_small_terminal(mocker):
 
     screen.getch.side_effect = getch
     view.screen(screen)
+
+
+def test_open_web_report_from_dashboard(mocker, tmp_path):
+    session = ReplaySession(tmp_path / "session", "source/pool", "dest/pool", "2026-11-05T18:47:11Z")
+    args = SimpleNamespace(session_info=session, from_pool=session.source, queue=session.destination)
+    view = Dashboard(args, LogBuffer(), dict, threading.Event(), threading.Event())
+    browser = mocker.patch("worker_health.replay_dashboard.webbrowser.open", return_value=True)
+    mocker.patch(
+        "worker_health.replay_dashboard.threading.Thread",
+        side_effect=lambda target, args, daemon: SimpleNamespace(start=lambda: target(*args)),
+    )
+    mocker.patch("curses.curs_set")
+    mocker.patch("curses.has_colors", return_value=False)
+    screen = mocker.Mock()
+    screen.getmaxyx.return_value = (20, 80)
+    screen.getch.side_effect = [ord("W"), ord("q")]
+    view.screen(screen)
+    browser.assert_called_once_with(session.report_path.as_uri())
