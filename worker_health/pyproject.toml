@@ -30,6 +30,16 @@ dependencies = [
 ]
 
 [project.scripts]
+tc-task = "tc_task:main"
+create-tc-task = "create_tc_task:main"
+replay-tc-task = "replay_tc_task:main"
+fitness-check = "fitness_check:main"
+list-workers = "list_workers:main"
+missing-workers = "missing_workers:main"
+quarantine-tool = "quarantine_tool:main"
+safe-runner = "safe_runner:main"
+workers-idle = "worker_health.idle_cli:workers_idle_main"
+wait-for-tc-idle = "worker_health.idle_cli:wait_for_tc_idle_main"
 replay-tc-pool = "worker_health.replay_cli:main"
 
 [project.urls]
@@ -37,7 +47,7 @@ Homepage = "https://github.com/mozilla-platform-ops/android-tools"
 "Bug Tracker" = "https://github.com/mozilla-platform-ops/android-tools/issues"
 
 [tool.setuptools]
-py-modules = ["create_tc_task", "replay_tc_task"]
+py-modules = ["create_tc_task", "replay_tc_task", "tc_task", "fitness_check", "list_workers", "missing_workers", "quarantine_tool", "safe_runner"]
 
 [tool.setuptools.packages.find]
 include = ["worker_health*"]

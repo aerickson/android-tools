@@ -5,7 +5,8 @@ import sys
 
 from worker_health import fitness
 
-if __name__ == "__main__":
+
+def main():
     parser = argparse.ArgumentParser()
     # TODO: currently only sorts within worker-group (so sometimes results aren't sorted)... ideally sort all results.
     parser.add_argument(
@@ -113,3 +114,7 @@ if __name__ == "__main__":
     # TODO: just pass args?
     f.args = args
     f.main(args.provisioner, arg_worker_type, arg_worker_id)
+
+
+if __name__ == "__main__":
+    main()

@@ -45,8 +45,15 @@ Alternatively, install [uv](https://docs.astral.sh/uv/) and run:
 ```bash
 uv sync
 uv run replay-tc-pool --help
+uv run tc-task --help
 uv run pytest
 ```
+
+Common commands are also available as `tc-task`, `create-tc-task`,
+`replay-tc-task`, `fitness-check`, `list-workers`, `missing-workers`,
+`quarantine-tool`, `safe-runner`, `workers-idle`, and `wait-for-tc-idle`.
+Run them with `uv run <command>` or `pipenv run <command>`; the original
+Python scripts remain available as well. The examples below use both runners.
 
 ### Taskcluster credentials
 
@@ -151,26 +158,26 @@ filter its lines with a regular expression.
 
 ```bash
 # Inspect one or more tasks
-pipenv run python ./tc_task.py TASK_ID [TASK_ID ...]
+uv run tc-task TASK_ID [TASK_ID ...]
 
 # Fetch the latest run's log
-pipenv run python ./tc_task.py TASK_ID --logs
+uv run tc-task TASK_ID --logs
 
 # Filter log lines (implies --logs)
-pipenv run python ./tc_task.py TASK_ID --grep 'ERROR|FAIL'
+uv run tc-task TASK_ID --grep 'ERROR|FAIL'
 
 # Fetch a specific run's log (run IDs are zero-based)
-pipenv run python ./tc_task.py TASK_ID --run 0 --logs
+uv run tc-task TASK_ID --run 0 --logs
 
 # Print results as JSON
-pipenv run python ./tc_task.py TASK_ID --json
+uv run tc-task TASK_ID --json
 
 # Inspect a run using its Taskcluster URL
-pipenv run python ./tc_task.py \
+uv run tc-task \
   https://firefox-ci-tc.services.mozilla.com/tasks/TASK_ID/runs/0
 
 # Fetch a private text log using ~/.tc_token
-pipenv run python ./tc_task.py TASK_ID --auth --artifact private/logs/example.log
+uv run tc-task TASK_ID --auth --artifact private/logs/example.log
 ```
 
 Requests are anonymous by default. Add `--auth` to read `clientId` and
@@ -200,7 +207,7 @@ for 60 seconds and prints an increasing counter once per second in its live log.
 For two tasks that each sleep for five minutes with the counter:
 
 ```bash
-pipenv run python ./create_tc_task.py \
+uv run create-tc-task \
   -q releng-hardware/gecko-t-linux-talos-2404-tc-v115 \
   -c 2 --command-timeout 310
 ```
@@ -211,7 +218,7 @@ that loop; for example, `--bash-command 'sleep 300' --command-timeout 330`
 sleeps silently for five minutes with a 30-second timeout buffer.
 
 Add `--wait` to monitor task status in the CLI; the per-second counter appears
-in the task's live log. Use `pipenv run python ./create_tc_task.py --help` for
+in the task's live log. Use `uv run create-tc-task --help` for
 all options.
 
 With `--wait`, an interactive terminal shows a live table with task status and
@@ -473,7 +480,7 @@ Preview a completed level-1 Talos job on the `tc-v115` pool (see
 [Replay client scopes](#replay-client-scopes) for client permissions):
 
 ```bash
-pipenv run python ./replay_tc_task.py RuTU-6ofSBqIdd6-CQqv4g \
+uv run replay-tc-task RuTU-6ofSBqIdd6-CQqv4g \
   --queue releng-hardware/gecko-t-linux-talos-2404-tc-v115 --dry-run
 ```
 
@@ -484,7 +491,7 @@ submitted. Preview JSON is dimmed in a terminal; redirected output stays plain
 JSON. To submit two copies with live task status:
 
 ```bash
-pipenv run python ./replay_tc_task.py RuTU-6ofSBqIdd6-CQqv4g \
+uv run replay-tc-task RuTU-6ofSBqIdd6-CQqv4g \
   --queue releng-hardware/gecko-t-linux-talos-2404-tc-v115 --count 2 --wait
 ```
 
@@ -521,7 +528,7 @@ from a particular worker does not target that same host.
 To choose a workload interactively from a source pool:
 
 ```bash
-pipenv run python ./replay_tc_task.py \
+uv run replay-tc-task \
   --from-pool releng-hardware/gecko-t-linux-talos-2404 \
   --queue releng-hardware/gecko-t-linux-talos-2404-tc-v115
 ```
@@ -632,12 +639,12 @@ Not specific to Bitbar (works on all taskcluster provisioners).
 ![fitness.py](images/fitness_py_example.png)
 
 ```
-./fitness_check.py -h
+uv run fitness-check -h
 
 # to report on all worker types under a provisioner
-./fitness_check.py -p PROVISIONER
+uv run fitness-check -p PROVISIONER
 # for a specific worker-type in the provisioner
-./fitness_check.py -p PROVISIONER WORKER-TYPE
+uv run fitness-check -p PROVISIONER WORKER-TYPE
 ```
 
 ### missing_workers
@@ -647,7 +654,7 @@ For static hardware pools (like moonshots, macs, and bitbar), alert if a worker 
 If a queue doesn't have work, we can't verify they're functioning (via the currently used method - TC doesn't show static worker status unless working (I think) in https://firefox-ci-tc.services.mozilla.com/docs/reference/platform/queue/api#listWorkers).
 
 ```bash
-./missing_workers.py -h
+uv run missing-workers -h
 ```
 
 ### safe_runner
@@ -666,16 +673,16 @@ Potential issues:
 
 ```bash
 # for options
-./safe_runner.py -h
+uv run safe-runner -h
 
 # basic usage
-./safe_runner.py -r sr_state_dir_xyz
+uv run safe-runner -r sr_state_dir_xyz
 # edit config and set options
 vi sr_state_dir_xyz/runner_state.toml
-./safe_runner.py -r sr_state_dir_xyz
+uv run safe-runner -r sr_state_dir_xyz
 
 # resume from existing state file and set options
-./safe_runner.py -r sr_state_dir_xyz -t -R -P 11
+uv run safe-runner -r sr_state_dir_xyz -t -R -P 11
 ```
 
 ### unsafe_runner
@@ -688,13 +695,13 @@ Lists quarantined hosts, quarantines, lifts quarantine, and lists all workers in
 
 ```bash
 # show quarantined
-./quarantine_tool.py proj-autophone gecko-t-bitbar-gw-unit-p2 show
+uv run quarantine-tool proj-autophone gecko-t-bitbar-gw-unit-p2 show
 
 # show all workers
-./quarantine_tool.py proj-autophone gecko-t-bitbar-gw-unit-p2 show-all
+uv run quarantine-tool proj-autophone gecko-t-bitbar-gw-unit-p2 show-all
 
-./quarantine_tool.py proj-autophone gecko-t-bitbar-gw-unit-p2 quarantine pixel2-01
-./quarantine_tool.py proj-autophone gecko-t-bitbar-gw-unit-p2 lift pixel2-01
+uv run quarantine-tool proj-autophone gecko-t-bitbar-gw-unit-p2 quarantine pixel2-01
+uv run quarantine-tool proj-autophone gecko-t-bitbar-gw-unit-p2 lift pixel2-01
 ```
 
 ### slack_alert

@@ -4,7 +4,8 @@ import argparse
 
 from worker_health import status
 
-if __name__ == "__main__":
+
+def main():
     parser = argparse.ArgumentParser(description="lists taskcluster workers given a provisioner and worker_type")
     parser.add_argument("provisioner", help="e.g. releng-hardware or gecko-t")
     parser.add_argument("worker_type", help="e.g. gecko-t-osx-1015-r8")
@@ -46,3 +47,7 @@ if __name__ == "__main__":
         si.list_workers_py(omit_quarantined=args.omit_quarantined)
     else:
         raise Exception("shouldn't be here")
+
+
+if __name__ == "__main__":
+    main()

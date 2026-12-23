@@ -14,7 +14,7 @@ def natural_sort_key(s, _nsre=re.compile("([0-9]+)")):
     return [int(text) if text.isdigit() else text.lower() for text in _nsre.split(s)]
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser()
 
     parser.add_argument("provisioner")
@@ -33,7 +33,7 @@ if __name__ == "__main__":
         help="enable verbose output (can be used multiple times for increased verbosity)",
     )
     # show-all
-    parser_show_all = sub_parsers.add_parser(
+    sub_parsers.add_parser(
         "show-all",
         help="show all hosts in a pool",
     )
@@ -194,3 +194,7 @@ if __name__ == "__main__":
         #     print(item["workerId"])
     else:
         parser.error("please specify an action")
+
+
+if __name__ == "__main__":
+    main()

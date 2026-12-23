@@ -9,7 +9,8 @@ from worker_health import runner
 
 VERSION = "2.0.0"
 
-if __name__ == "__main__":
+
+def main():
     parser = argparse.ArgumentParser(
         description=("runs a command against a set of hosts once they are quarantined and not working"),
     )
@@ -74,3 +75,7 @@ if __name__ == "__main__":
     args.verbose = True
 
     runner.main(args, safe_mode=True)
+
+
+if __name__ == "__main__":
+    main()
