@@ -354,7 +354,7 @@ class Dashboard:
             for part in wrap(text, width - 2, break_on_hyphens=False)
         ]
 
-    def draw(self, screen):
+    def draw(self, screen, refresh=True):
         screen.erase()
         height, width = screen.getmaxyx()
 
@@ -367,22 +367,30 @@ class Dashboard:
 
         if height < 16 or width < 80:
             line(0, "Resize to at least 80 columns x 16 rows. Q / Ctrl+C: exit")
-            screen.refresh()
+            if refresh:
+                screen.refresh()
             return
         snapshot = self.get_snapshot()
         if self.help_open:
+            # Redraw the underlying screen first, then cover only the popup rectangle.
+            self.help_open = False
+            try:
+                self.draw(screen, refresh=False)
+            finally:
+                self.help_open = True
             self.draw_help(screen, line, height, width)
             return
         if self.info_open:
-            self.draw_info(screen, snapshot, line, height, width)
+            self.draw_info(screen, snapshot, line, height, width, refresh)
             return
         if self.permissions_open:
-            self.draw_permissions(screen, snapshot, line, height, width)
+            self.draw_permissions(screen, snapshot, line, height, width, refresh)
             return
         header = self.pool_header(width)
         if height < len(header) + 11:
             line(0, f"Resize to at least {len(header) + 11} rows to show full pool names. Q: exit")
-            screen.refresh()
+            if refresh:
+                screen.refresh()
             return
         task_height, log_height = self.dimensions(height, width, len(header))
         for y, text in enumerate(header):
@@ -473,7 +481,8 @@ class Dashboard:
             message = f"{frame} {message}"
         line(height - 3, message, self.colors.get(3, 0))
         line(height - 1, "O: open task | I: info | P: permissions | Tab: pane | ?: help | Q: stop", curses.A_DIM)
-        screen.refresh()
+        if refresh:
+            screen.refresh()
 
     def activity_label(self, snapshot):
         sampled = snapshot.get("sampled_at")
@@ -514,7 +523,7 @@ class Dashboard:
             opened = False
         self.report_notice = "Report opened." if opened else "Could not open report; use the full path below."
 
-    def draw_info(self, screen, snapshot, line, height, width):
+    def draw_info(self, screen, snapshot, line, height, width, refresh=True):
         heading = self.colors.get(3, 0) | curses.A_BOLD
         line(0, "Session info", heading)
         line(1, f"Started: {started_label(self.args, snapshot)}")
@@ -563,7 +572,8 @@ class Dashboard:
             curses.A_DIM,
         )
         line(height - 1, "I/Esc/Q: back | W: open report | ?: help | ↑/↓ PgUp/PgDn Home/End: scroll", curses.A_BOLD)
-        screen.refresh()
+        if refresh:
+            screen.refresh()
 
     def draw_help(self, screen, line, height, width):
         """Show shortcuts for the screen underneath without changing its state."""
@@ -668,7 +678,7 @@ class Dashboard:
             "Client page opened in your browser." if opened else "Could not open browser; copy the URL below."
         )
 
-    def draw_permissions(self, screen, snapshot, line, height, width):
+    def draw_permissions(self, screen, snapshot, line, height, width, refresh=True):
         permissions = self.permissions(snapshot)
         if self.recheck_pending and permissions.get("checked_at") != self.recheck_previous:
             self.recheck_pending = False
@@ -757,7 +767,8 @@ class Dashboard:
             + ("R: recheck" if not viewing else "saved view"),
             curses.A_BOLD,
         )
-        screen.refresh()
+        if refresh:
+            screen.refresh()
 
 
 def run_dashboard(args, logs, worker):

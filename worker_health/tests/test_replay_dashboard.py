@@ -558,3 +558,16 @@ def test_help_popup_preserves_current_screen_and_ignores_actions(mocker):
         assert not args.submissions_enabled
         assert not view.help_open
         assert view.stop.is_set()
+
+
+def test_help_popup_keeps_underlying_dashboard_visible(mocker):
+    args = SimpleNamespace(from_pool="source/pool", queue="dest/pool", submissions_enabled=False)
+    view = Dashboard(args, LogBuffer(), dict, threading.Event(), threading.Event())
+    view.help_open = True
+    screen = mocker.Mock()
+    screen.getmaxyx.return_value = (24, 100)
+    view.draw(screen)
+    rendered = [call.args[2] for call in screen.addnstr.call_args_list]
+    assert any("Replay: source/pool → dest/pool" in text for text in rendered)
+    assert any("Dashboard keys" in text for text in rendered)
+    assert view.help_open

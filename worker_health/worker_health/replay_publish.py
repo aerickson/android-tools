@@ -16,6 +16,20 @@ def render_report(report, live=False):
     def escape(value):
         return html.escape(str(value if value is not None else "—"))
 
+    def pool_link(pool):
+        if not isinstance(pool, str) or not re.fullmatch(
+            r"[A-Za-z0-9_-]{1,38}/[a-z](?:[-a-z0-9]{0,36}[a-z0-9])?",
+            pool,
+        ):
+            return escape(pool)
+        provisioner, worker_type = pool.split("/")
+        url = (
+            "https://firefox-ci-tc.services.mozilla.com/provisioners/"
+            f"{quote(provisioner, safe='')}/worker-types/{quote(worker_type, safe='')}"
+            "?sortBy=Last%20Active&sortDirection=desc"
+        )
+        return f'<a href="{escape(url)}">{escape(pool)}</a>'
+
     def task_link(task_id, label):
         if not task_id:
             return "—"
@@ -58,8 +72,8 @@ th{{background:#f1f5f8}} tr:nth-child(even){{background:#f8fafc}} .table{{overfl
 #__quick_nav{{top:auto !important;right:.5rem !important;bottom:.5rem !important;left:auto !important;font-size:0 !important}}
 #__quick_nav::after{{content:"Quick";font:600 .75rem/1 ui-monospace,SFMono-Regular,Consolas,monospace}}
 </style></head><body><h1>Replay pool results</h1>
-<p><strong>Source:</strong> {escape(report.get("source_pool"))}<br>
-<strong>Destination:</strong> {escape(report.get("destination_pool"))}<br>
+<p><strong>Source:</strong> {pool_link(report.get("source_pool"))}<br>
+<strong>Destination:</strong> {pool_link(report.get("destination_pool"))}<br>
 <strong>Session started:</strong> {escape(report.get("started_at"))}<br>
 <strong>Last successful check:</strong> {escape(report.get("sampled_at"))}<br>
 <strong>Report generated:</strong> {escape(report.get("reported_at"))}</p>

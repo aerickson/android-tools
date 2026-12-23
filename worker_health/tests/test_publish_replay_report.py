@@ -74,3 +74,23 @@ def test_failed_deploy_does_not_print_site_url(tmp_path, mocker):
     run = mocker.patch("worker_health.replay_publish.subprocess.run", return_value=SimpleNamespace(returncode=1))
     assert publish.main() == 1
     assert run.call_count == 1
+
+
+def test_report_links_valid_pools_and_keeps_invalid_values_as_text():
+    page = publish.render_report(
+        {
+            "source_pool": "releng-hardware/gecko-t-linux-talos-2404",
+            "destination_pool": "releng-hardware/gecko-t-linux-talos-2404-multi",
+            "rows": [],
+        },
+    )
+    for pool in ("gecko-t-linux-talos-2404", "gecko-t-linux-talos-2404-multi"):
+        assert (
+            f'href="https://firefox-ci-tc.services.mozilla.com/provisioners/releng-hardware/'
+            f'worker-types/{pool}?sortBy=Last%20Active&amp;sortDirection=desc"'
+        ) in page
+        assert f">releng-hardware/{pool}</a>" in page
+    invalid = publish.render_report({"source_pool": "<script>/foo", "destination_pool": None, "rows": []})
+    assert "&lt;script&gt;/foo" in invalid
+    assert "<script>" not in invalid
+    assert "/provisioners/" not in invalid
