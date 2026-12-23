@@ -38,6 +38,7 @@ def run_diagnostic(tmp_path, candidates):
         binary = tmp_path / name
         binary.parent.mkdir(parents=True, exist_ok=True)
         binary.write_bytes(data)
+        binary.chmod(0o755)
         (pid / "cmdline").write_bytes(str(binary).encode() + b"\0" + verb.encode() + b"\0")
         (pid / "exe").symlink_to(binary)
     script = checksum.SCRIPT.replace('"/proc"', repr(str(proc))).replace('"/proc/"', repr(str(proc) + "/"))
@@ -50,13 +51,21 @@ def test_process_discovery_and_ambiguity(tmp_path):
         tmp_path,
         [("path with spaces/generic-worker-session-test", "run", data), ("generic-worker", "launch-agent", b"agent")],
     )
-    assert result == f"{checksum.MARKER} sha256={hashlib.sha256(data).hexdigest()}"
+    checksum_line, details_line = result.splitlines()
+    assert checksum_line == f"{checksum.MARKER} sha256={hashlib.sha256(data).hexdigest()}"
+    details = json.loads(details_line.removeprefix(checksum.DETAILS_MARKER + " "))
+    assert details["binary_path"].endswith("path with spaces/generic-worker-session-test")
+    assert details["invocation"] == [details["binary_path"], "run"]
+    assert details["version"] is None
 
 
 def test_missing_process_and_multiple_controllers(tmp_path):
-    assert run_diagnostic(tmp_path / "empty", []) == f"{checksum.MARKER} unknown"
+    assert run_diagnostic(tmp_path / "empty", []).splitlines()[0] == f"{checksum.MARKER} unknown"
     assert (
-        run_diagnostic(tmp_path / "multiple", [("generic-worker", "run", b"x"), ("generic-worker-test", "run", b"y")])
+        run_diagnostic(
+            tmp_path / "multiple",
+            [("generic-worker", "run", b"x"), ("generic-worker-test", "run", b"y")],
+        ).splitlines()[0]
         == f"{checksum.MARKER} unknown"
     )
 
@@ -95,3 +104,32 @@ def test_conflicting_log_markers_remain_unknown(mocker):
     run = targets.execution_evidence("task", {"runs": [{"runId": 0, "state": "completed"}]})["runs"][0]
     targets.collect_log_evidence(queue, "task", run)
     assert run["worker_checksum_sha256"] == "unknown"
+
+
+def test_details_are_recorded_from_log(mocker):
+    response = mocker.MagicMock()
+    response.__enter__.return_value = response
+    details = {
+        "binary_path": "/some path/generic-worker",
+        "invocation": ["/some path/generic-worker", "run"],
+        "version": "119.0.0",
+    }
+    response.iter_content.return_value = [f"{checksum.DETAILS_MARKER} {json.dumps(details)}\n".encode()]
+    mocker.patch.object(targets.requests, "get", return_value=response)
+    queue = mocker.Mock()
+    queue.buildUrl.return_value = "https://example.test/log"
+    run = targets.execution_evidence("task", {"runs": [{"runId": 0, "state": "completed"}]})["runs"][0]
+    targets.collect_log_evidence(queue, "task", run)
+    assert run["worker_binary_path"] == details["binary_path"]
+    assert run["worker_binary_invocation"] == details["invocation"]
+    assert run["worker_binary_version"] == "119.0.0"
+    assert run["worker_binary_details_source"]["artifact"] == "https://example.test/log"
+    assert run["worker_checksum_sha256"] == "unknown"
+
+
+def test_diagnostic_reads_worker_version(tmp_path):
+    data = b"#!/bin/sh\nprintf 'generic-worker 119.0.0\\n'\n"
+    lines = run_diagnostic(tmp_path, [("generic-worker", "run", data)]).splitlines()
+    details = json.loads(lines[1].removeprefix(checksum.DETAILS_MARKER + " "))
+    assert details["version"] == "119.0.0"
+    assert lines[0] == f"{checksum.MARKER} sha256={hashlib.sha256(data).hexdigest()}"

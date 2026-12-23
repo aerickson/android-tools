@@ -792,11 +792,16 @@ Generic Worker command list of argument arrays. Other payloads are left
 unchanged and identified as unsupported in the report. The diagnostic uses
 `python3` and `/proc` to find a single running Generic Worker controller and
 hash its executable, adding process discovery and a binary read at task start.
-Missing tools, inaccessible binaries, or absent or ambiguous controllers yield
+It also records the discovered binary path, a sanitized invocation containing
+only the executable argument and `run`, and the output of a best-effort
+`--version` lookup (limited to three seconds). Missing version information is
+reported independently of the checksum. Missing tools, inaccessible binaries, or absent or ambiguous controllers yield
 an unknown result without failing the workload.
 
-Each observed run records `worker_checksum_sha256` and its log evidence source
-alongside the actual run and worker identity. A missing, inaccessible, truncated,
+Each observed run records `worker_checksum_sha256`, `worker_binary_path`,
+`worker_binary_version`, `worker_binary_invocation`, and their log evidence
+sources alongside the actual run and worker identity. The web report displays
+these fields for instrumented tasks. A missing, inaccessible, truncated,
 or ambiguous log can leave the checksum unknown; unavailable logs are retried
 while the session continues. The checksum is operational build provenance, not
 an attestation of the running process. The option does not submit tasks or turn

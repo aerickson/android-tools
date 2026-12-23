@@ -94,3 +94,38 @@ def test_report_links_valid_pools_and_keeps_invalid_values_as_text():
     assert "&lt;script&gt;/foo" in invalid
     assert "<script>" not in invalid
     assert "/provisioners/" not in invalid
+
+
+def test_report_shows_observed_worker_binary_details():
+    page = publish.render_report(
+        {
+            "rows": [
+                {
+                    "name": "work",
+                    "tasks": [
+                        {
+                            "task_id": "attempt",
+                            "state": "completed",
+                            "worker_checksum_instrumentation": "instrumented",
+                            "runs": [
+                                {
+                                    "run_id": 0,
+                                    "worker_group": "group",
+                                    "worker_id": "host",
+                                    "worker_binary_path": "/path with spaces/generic-worker",
+                                    "worker_binary_version": "119.0.0",
+                                    "worker_binary_invocation": ["/path with spaces/generic-worker", "run"],
+                                    "worker_checksum_sha256": "a" * 64,
+                                },
+                            ],
+                        },
+                    ],
+                },
+            ],
+        },
+    )
+    assert "Worker: group/host" in page
+    assert "Binary: /path with spaces/generic-worker" in page
+    assert "Version: 119.0.0" in page
+    assert "Invocation:" in page and "generic-worker&#x27; run" in page
+    assert "SHA-256: " + "a" * 64 in page

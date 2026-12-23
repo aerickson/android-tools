@@ -4,10 +4,13 @@ import re
 import shlex
 
 MARKER = "[replay-worker-checksum]"
+DETAILS_MARKER = "[replay-worker-details]"
 
 # Run in a child process so neither discovery nor hashing changes the workload's status.
-SCRIPT = r"""import hashlib, os
+SCRIPT = r"""import hashlib, json, os, re, subprocess
 marker = "[replay-worker-checksum]"
+path = None
+invocation = None
 try:
     candidates = []
     for pid in os.listdir("/proc"):
@@ -27,18 +30,31 @@ try:
                 path = os.fsdecode(args[0])
                 if not os.path.isabs(path):
                     continue
-            candidates.append(path)
+            candidates.append((path, os.fsdecode(args[0])))
         except (OSError, ValueError):
             continue
     if len(candidates) != 1:
         raise ValueError("missing or ambiguous controller")
-    with open(candidates[0], "rb") as f:
+    path, executable_arg = candidates[0]
+    invocation = [executable_arg, "run"]
+    with open(path, "rb") as f:
         digest = hashlib.sha256()
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             digest.update(chunk)
     print(marker + " sha256=" + digest.hexdigest(), flush=True)
 except Exception:
     print(marker + " unknown", flush=True)
+details = {"binary_path": path, "invocation": invocation, "version": None}
+if path:
+    try:
+        result = subprocess.run([path, "--version"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=3, check=True)
+        text = result.stdout.decode("utf-8", errors="replace")[:1024]
+        match = re.search(r"(?<![0-9])([0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9._-]+)?)", text)
+        if match:
+            details["version"] = match.group(1)
+    except (OSError, subprocess.SubprocessError):
+        pass
+print("[replay-worker-details] " + json.dumps(details, ensure_ascii=True), flush=True)
 """
 COMMAND = f"python3 -c {shlex.quote(SCRIPT)} || printf '%s\\n' '{MARKER} unknown'"
 

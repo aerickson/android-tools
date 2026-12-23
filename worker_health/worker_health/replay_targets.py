@@ -62,6 +62,10 @@ def execution_evidence(task_id, status):
                 "worker_version_source": "unknown",
                 "worker_checksum_sha256": "unknown",
                 "worker_checksum_source": "unknown",
+                "worker_binary_path": "unknown",
+                "worker_binary_invocation": "unknown",
+                "worker_binary_version": "unknown",
+                "worker_binary_details_source": "unknown",
                 "failure_signature": "unknown",
                 "failure_signature_source": "unknown",
             }
@@ -109,6 +113,33 @@ def collect_log_evidence(queue, task_id, run):
         if len(markers) == 1 and len(checksums) == 1:
             run["worker_checksum_sha256"] = checksums[0]
             run["worker_checksum_source"] = {"artifact": url, "line": markers[0].strip()}
+        detail_markers = [line.strip() for line in lines if line.strip().startswith("[replay-worker-details] ")]
+        if len(detail_markers) == 1:
+            try:
+                details = json.loads(detail_markers[0].removeprefix("[replay-worker-details] "))
+                path, invocation, version = (
+                    details.get("binary_path"),
+                    details.get("invocation"),
+                    details.get("version"),
+                )
+                if isinstance(path, str) and path.startswith("/") and len(path) <= 4096:
+                    run["worker_binary_path"] = path
+                    if (
+                        isinstance(invocation, list)
+                        and len(invocation) == 2
+                        and isinstance(invocation[0], str)
+                        and 0 < len(invocation[0]) <= 4096
+                        and invocation[1] == "run"
+                    ):
+                        run["worker_binary_invocation"] = invocation
+                if isinstance(version, str) and re.fullmatch(
+                    r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9._-]+)?",
+                    version,
+                ):
+                    run["worker_binary_version"] = version
+                run["worker_binary_details_source"] = {"artifact": url, "line": detail_markers[0]}
+            except (ValueError, TypeError, AttributeError):
+                pass
         if run["state"] in ("failed", "exception"):
             errors = [
                 line[:500]

@@ -5,6 +5,7 @@ import getpass
 import html
 import json
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -36,6 +37,32 @@ def render_report(report, live=False):
         url = "https://firefox-ci-tc.services.mozilla.com/tasks/" + quote(str(task_id), safe="")
         return f'<a href="{escape(url)}">{escape(label)}</a>'
 
+    def run_details(task):
+        if task.get("worker_checksum_instrumentation") != "instrumented" and not any(
+            run.get("worker_checksum_sha256", "unknown") != "unknown" for run in task.get("runs", [])
+        ):
+            return ""
+        details = []
+        for run in task.get("runs", []):
+            invocation = run.get("worker_binary_invocation", "unknown")
+            if isinstance(invocation, list) and all(isinstance(arg, str) for arg in invocation):
+                invocation = shlex.join(invocation)
+            details.append(
+                "<br>"
+                + "; ".join(
+                    f"{label}: {escape(value)}"
+                    for label, value in (
+                        ("Run", run.get("run_id", "unknown")),
+                        ("Worker", f"{run.get('worker_group', 'unknown')}/{run.get('worker_id', 'unknown')}"),
+                        ("Binary", run.get("worker_binary_path", "unknown")),
+                        ("Version", run.get("worker_binary_version", "unknown")),
+                        ("Invocation", invocation),
+                        ("SHA-256", run.get("worker_checksum_sha256", "unknown")),
+                    )
+                ),
+            )
+        return "".join(details)
+
     rows = []
     for row in report.get("rows", []):
         tasks = row.get("tasks") or []
@@ -43,6 +70,7 @@ def render_report(report, live=False):
             "<br>".join(
                 f"{task_link(task.get('task_id'), f'Attempt {i}')}: {escape(task.get('state'))}; "
                 f"source {task_link(task.get('source_task_id'), task.get('source_task_id') or 'unknown')}"
+                + run_details(task)
                 for i, task in enumerate(tasks, 1)
             )
             or "—"
