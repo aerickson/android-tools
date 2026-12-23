@@ -1,4 +1,8 @@
 import json
+import shutil
+import subprocess
+
+import pytest
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -44,7 +48,8 @@ def test_report_displays_attempt_sources_and_mixed_sources():
     )
     assert "Attempt 1" in page and "/tasks/first" in page and "/tasks/source-a" in page
     assert "Attempt 2" in page and "/tasks/second" in page and "/tasks/source-b" in page
-    assert "Different source tasks" in page and "source —" in page
+    assert "Different source tasks" in page and "<td>—</td>" in page
+    assert page.index("Attempt 3") < page.index("Attempt 2") < page.index("Attempt 1")
 
 
 def test_publish_creates_only_html_and_respects_quick_result(tmp_path, mocker):
@@ -140,14 +145,59 @@ def test_attempt_history_and_binary_details_start_collapsed():
     }
     for live in (False, True):
         page = publish.render_report({"rows": [{"tasks": [task, {"task_id": "failed", "state": "failed"}]}]}, live=live)
-        assert "<details><summary>2 attempts · 1 passed</summary>" in page
-        assert '<details class="binary-details"><summary>Worker binary details</summary>' in page
+        assert "<summary>2 attempts · 1 passed</summary>" in page
+        assert '<tr class="history-row"><td colspan="6"><details id=' in page
+        assert '<details class="binary-details" id=' in page
+        assert "<summary>Worker binary details</summary>" in page
         assert "<details open" not in page and " open>" not in page
         assert "/tasks/example" in page and "/tasks/failed" in page
-        assert ('http-equiv="refresh"' in page) == live
+        assert 'http-equiv="refresh"' not in page
+        assert ('id="refresh-button"' in page) == live
+        assert ("setInterval(refresh, 30000)" in page) == live
 
 
 def test_empty_attempt_history_does_not_show_disclosure():
     page = publish.render_report({"rows": [{"name": "untested", "tasks": []}]})
     assert "<details" not in page
     assert "<td>—</td>" in page
+
+
+def test_history_disclosure_ids_survive_reordering():
+    import re
+
+    first = {"key": "work-a", "name": "a", "tasks": [{"task_id": "a1", "state": "failed"}]}
+    second = {"key": "work-b", "name": "b", "tasks": [{"task_id": "b1", "state": "completed"}]}
+    pages = [publish.render_report({"rows": rows}) for rows in ([first, second], [second, first])]
+    ids = [re.findall(r'<details id="([a-f0-9]+)">', page) for page in pages]
+    assert ids[0] == ids[1][::-1]
+    assert len(set(ids[0])) == 2
+
+
+def test_live_refresh_preserves_open_panels_and_scroll():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js is unavailable")
+    subprocess.run(
+        [node, str(Path(__file__).with_name("replay_live_refresh_check.js"))],
+        input=publish.LIVE_REFRESH_SCRIPT,
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+
+
+def test_binary_detail_ids_remain_stable_as_attempts_are_added():
+    import re
+
+    task = {
+        "task_id": "first",
+        "state": "completed",
+        "worker_checksum_instrumentation": "instrumented",
+        "runs": [{"run_id": 0}],
+    }
+    row = {"key": "stable-workload", "tasks": [task]}
+    first = publish.render_report({"rows": [row]})
+    row["tasks"].append({"task_id": "new", "state": "completed"})
+    second = publish.render_report({"rows": [row]})
+    pattern = r'<details class="binary-details" id="([a-f0-9]+)">'
+    assert re.search(pattern, first).group(1) == re.search(pattern, second).group(1)

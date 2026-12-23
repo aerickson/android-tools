@@ -2,6 +2,7 @@
 
 import argparse
 import getpass
+import hashlib
 import html
 import json
 import re
@@ -11,6 +12,88 @@ import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import quote
+
+
+# Local file URLs cannot always be fetched by browsers. In that case, reload
+# the page with per-tab state saved first; HTTP-served reports update in place.
+LIVE_REFRESH_SCRIPT = r"""<script>
+(() => {
+    const storageKey = "replay-report-state:" + location.pathname;
+    let refreshing = false;
+    function captureState() {
+        return {
+            open: Array.from(document.querySelectorAll("details[id][open]"), el => el.id),
+            x: window.scrollX, y: window.scrollY,
+            tables: Array.from(document.querySelectorAll(".table, .attempt-table"), el => el.scrollLeft)
+        };
+    }
+    function restoreState(state) {
+        if (!state) return;
+        for (const id of state.open || []) {
+            const el = document.getElementById(id);
+            if (el && el.tagName === "DETAILS") el.open = true;
+        }
+        requestAnimationFrame(() => {
+            document.querySelectorAll(".table, .attempt-table").forEach((el, i) => {
+                el.scrollLeft = (state.tables || [])[i] || 0;
+            });
+            window.scrollTo(state.x || 0, state.y || 0);
+        });
+    }
+    function status(message) {
+        const el = document.getElementById("refresh-status");
+        if (el) el.textContent = message;
+    }
+    function enableButton() {
+        const button = document.getElementById("refresh-button");
+        if (button) button.hidden = false;
+    }
+    try {
+        const saved = sessionStorage.getItem(storageKey);
+        if (saved) {
+            sessionStorage.removeItem(storageKey);
+            restoreState(JSON.parse(saved));
+        }
+    } catch (_) { /* The report remains usable if browser storage is unavailable. */ }
+    enableButton();
+    async function refresh() {
+        if (refreshing) return;
+        refreshing = true;
+        status("Refreshing…");
+        try {
+            const response = await fetch(location.href, {cache: "no-store"});
+            if (!response.ok) throw new Error("Report unavailable");
+            const parsed = new DOMParser().parseFromString(await response.text(), "text/html");
+            const updated = parsed.getElementById("report-content");
+            const current = document.getElementById("report-content");
+            if (!updated || !current) throw new Error("Invalid report");
+            const state = captureState();
+            current.replaceWith(updated);
+            restoreState(state);
+            enableButton();
+            status("Refreshed " + new Date().toLocaleTimeString());
+        } catch (_) {
+            if (location.protocol === "file:") {
+                try {
+                    sessionStorage.setItem(storageKey, JSON.stringify(captureState()));
+                    location.reload();
+                    return;
+                } catch (_) {
+                    status("Automatic refresh unavailable; refresh this page manually.");
+                }
+            } else {
+                status("Refresh failed; will retry. You can also refresh this page manually.");
+            }
+        } finally {
+            refreshing = false;
+        }
+    }
+    document.addEventListener("click", event => {
+        if (event.target && event.target.id === "refresh-button") refresh();
+    });
+    setInterval(refresh, 30000);
+})();
+</script>"""
 
 
 def render_report(report, live=False):
@@ -37,7 +120,11 @@ def render_report(report, live=False):
         url = "https://firefox-ci-tc.services.mozilla.com/tasks/" + quote(str(task_id), safe="")
         return f'<a href="{escape(url)}">{escape(label)}</a>'
 
-    def run_details(task):
+    def identifier(*parts):
+        value = json.dumps(parts, ensure_ascii=True)
+        return hashlib.sha256(value.encode()).hexdigest()
+
+    def run_details(task, detail_id):
         if task.get("worker_checksum_instrumentation") != "instrumented" and not any(
             run.get("worker_checksum_sha256", "unknown") != "unknown" for run in task.get("runs", [])
         ):
@@ -49,7 +136,7 @@ def render_report(report, live=False):
                 invocation = shlex.join(invocation)
             details.append(
                 "<li>"
-                + "; ".join(
+                + "<br>".join(
                     f"{label}: {escape(value)}"
                     for label, value in (
                         ("Run", run.get("run_id", "unknown")),
@@ -65,56 +152,76 @@ def render_report(report, live=False):
         if not details:
             return ""
         return (
-            '<details class="binary-details"><summary>Worker binary details</summary><ul>'
+            f'<details class="binary-details" id="{detail_id}"><summary>Worker binary details</summary><ul>'
             + "".join(details)
             + "</ul></details>"
         )
 
     rows = []
-    for row in report.get("rows", []):
+    for index, row in enumerate(report.get("rows", [])):
         tasks = row.get("tasks") or []
-        if tasks:
-            passed = sum(task.get("state") == "completed" for task in tasks)
-            history = "".join(
-                "<li>"
-                + f"{task_link(task.get('task_id'), f'Attempt {i}')}: {escape(task.get('state'))}; "
-                + f"source {task_link(task.get('source_task_id'), task.get('source_task_id') or 'unknown')}"
-                + run_details(task)
-                + "</li>"
-                for i, task in enumerate(tasks, 1)
-            )
-            warning = "<strong>Different source tasks</strong>" if row.get("different_source_tasks") else ""
-            links = (
-                f"<details><summary>{len(tasks)} {'attempt' if len(tasks) == 1 else 'attempts'} · {passed} passed</summary>"
-                f'{warning}<ol class="attempt-history">{history}</ol></details>'
-            )
-        else:
-            links = "—"
+        row_id = identifier("workload", row.get("key") or [row.get("name"), row.get("source_task_id"), index])
         rows.append(
-            "<tr>"
+            '<tr class="workload-row">'
             + "".join(
                 f"<td>{escape(row.get(key))}</td>" for key in ("name", "coverage", "successes", "attempts", "status")
             )
-            + f"<td>{task_link(row.get('source_task_id'), 'current source')}</td><td>{links}</td></tr>",
+            + f"<td>{task_link(row.get('source_task_id'), 'current source')}</td></tr>",
         )
-    refresh = '<meta http-equiv="refresh" content="30">' if live else ""
+        if not tasks:
+            continue
+        passed = sum(task.get("state") == "completed" for task in tasks)
+        history = []
+        for i, task in reversed(list(enumerate(tasks, 1))):
+            runs = task.get("runs") or []
+            workers = list(
+                dict.fromkeys(
+                    f"{run.get('worker_group', 'unknown')}/{run.get('worker_id', 'unknown')}" for run in runs
+                ),
+            )
+            worker = ", ".join(workers) if workers else "unknown"
+            detail_id = identifier("binary", row_id, task.get("task_id") or i)
+            binary = run_details(task, detail_id) or "—"
+            history.append(
+                "<tr>"
+                f"<td>{task_link(task.get('task_id'), f'Attempt {i}')}</td>"
+                f"<td>{escape(task.get('state'))}</td>"
+                f"<td>{task_link(task.get('source_task_id'), task.get('source_task_id') or 'unknown')}</td>"
+                f"<td>{escape(worker)}</td><td>{binary}</td></tr>",
+            )
+        warning = "<p><strong>Different source tasks</strong></p>" if row.get("different_source_tasks") else ""
+        rows.append(
+            f'<tr class="history-row"><td colspan="6"><details id="{row_id}">'
+            f"<summary>{len(tasks)} {'attempt' if len(tasks) == 1 else 'attempts'} · {passed} passed</summary>"
+            f'{warning}<div class="attempt-table"><table><thead><tr><th>Attempt</th><th>Result</th>'
+            "<th>Source</th><th>Worker</th><th>Details</th></tr></thead>"
+            f"<tbody>{''.join(history)}</tbody></table></div></details></td></tr>",
+        )
     notice = (
-        "This local report refreshes automatically."
+        'Live report. <span id="refresh-status" role="status">Automatic refresh every 30 seconds.</span> '
+        '<button id="refresh-button" type="button" hidden>Refresh now</button>'
+        "<noscript>JavaScript is disabled; refresh this page manually for updates.</noscript>"
         if live
         else "This page is a published snapshot and does not update automatically."
     )
+    script = LIVE_REFRESH_SCRIPT if live else ""
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-{refresh}<title>Replay pool results</title><style>
+<title>Replay pool results</title><style>
 body{{font:16px system-ui,sans-serif;margin:2rem auto;padding:0 1rem;max-width:100rem;color:#17202a}}
 table{{border-collapse:collapse;width:100%}} th,td{{text-align:left;padding:.55rem;border-bottom:1px solid #ddd}}
-th{{background:#f1f5f8}} tr:nth-child(even){{background:#f8fafc}} .table{{overflow-x:auto}}
-summary{{cursor:pointer}} .attempt-history, .binary-details ul{{list-style:none;margin:.5rem 0;padding-left:1rem}}
-.attempt-history > li{{margin:.5rem 0}} .binary-details{{margin:.3rem 0}} .binary-details li{{overflow-wrap:anywhere}}
+th{{background:#f1f5f8}} .table, .attempt-table{{overflow-x:auto}}
+.workload-row td{{vertical-align:top;border-bottom:0}} .history-row > td{{padding:.15rem .55rem .65rem}}
+.history-row:nth-of-type(4n+3), .history-row:nth-of-type(4n+4),
+.workload-row:nth-of-type(4n+3), .workload-row:nth-of-type(4n+4){{background:#f8fafc}}
+summary{{cursor:pointer}} .attempt-table{{margin:.6rem 0 0 1rem}}
+.attempt-table table{{font-size:.94rem}} .attempt-table th, .attempt-table td{{vertical-align:top}}
+.binary-details ul{{list-style:none;margin:.5rem 0;padding-left:1rem}} .binary-details li{{overflow-wrap:anywhere}}
+#refresh-button{{margin-left:.5rem}}
 /* Quick injects the navigation badge on the hosted site. */
 #__quick_nav{{top:auto !important;right:.5rem !important;bottom:.5rem !important;left:auto !important;font-size:0 !important}}
 #__quick_nav::after{{content:"Quick";font:600 .75rem/1 ui-monospace,SFMono-Regular,Consolas,monospace}}
-</style></head><body><h1>Replay pool results</h1>
+</style></head><body><main id="report-content"><h1>Replay pool results</h1>
 <p><strong>Source:</strong> {pool_link(report.get("source_pool"))}<br>
 <strong>Destination:</strong> {pool_link(report.get("destination_pool"))}<br>
 <strong>Session started:</strong> {escape(report.get("started_at"))}<br>
@@ -123,8 +230,8 @@ summary{{cursor:pointer}} .attempt-history, .binary-details ul{{list-style:none;
 <p><strong>Coverage:</strong> {escape(report.get("passed"))}/{escape(report.get("eligible"))} eligible workloads;
 {escape(report.get("excluded"))} excluded. {escape(report.get("coverage_definition"))}</p>
 <p>{notice}</p>
-<div class="table"><table><thead><tr><th>Workload</th><th>Coverage</th><th>Pass</th><th>Attempts</th><th>Status</th><th>Current source</th><th>Attempt history</th></tr></thead>
-<tbody>{"".join(rows)}</tbody></table></div></body></html>"""
+<div class="table"><table><thead><tr><th>Workload</th><th>Coverage</th><th>Pass</th><th>Attempts</th><th>Status</th><th>Current source</th></tr></thead>
+<tbody>{"".join(rows)}</tbody></table></div></main>{script}</body></html>"""
 
 
 def main(argv=None):

@@ -286,9 +286,11 @@ named with its UTC start timestamp, sanitized source and destination pool names,
 and a unique suffix, and contains `session.json`, private `state.sqlite3`, and
 `report.json`. Active monitoring also writes `report.html` alongside the JSON;
 open it locally to watch the snapshot refresh automatically every 30 seconds.
-Attempt histories and worker binary details are collapsed until opened. In the
-live report, the automatic refresh closes any open disclosures; published
-snapshots do not refresh automatically.
+Attempt histories expand into a full-width attempts table, with worker binary
+details available for each attempt. The live report preserves open disclosures
+and scroll position when it refreshes, and includes a Refresh now button.
+JavaScript is required for automatic refresh; without it, refresh the page
+manually. Published snapshots do not refresh automatically.
 Both reports update after each monitoring cycle and on clean exit. On exit, the
 tool prints the report path and exact resume command.
 Resuming keeps the original session start time; a new invocation alone never
