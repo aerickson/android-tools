@@ -129,3 +129,25 @@ def test_report_shows_observed_worker_binary_details():
     assert "Version: 119.0.0" in page
     assert "Invocation:" in page and "generic-worker&#x27; run" in page
     assert "SHA-256: " + "a" * 64 in page
+
+
+def test_attempt_history_and_binary_details_start_collapsed():
+    task = {
+        "task_id": "example",
+        "state": "completed",
+        "worker_checksum_instrumentation": "instrumented",
+        "runs": [{"run_id": 0, "worker_checksum_sha256": "a" * 64}],
+    }
+    for live in (False, True):
+        page = publish.render_report({"rows": [{"tasks": [task, {"task_id": "failed", "state": "failed"}]}]}, live=live)
+        assert "<details><summary>2 attempts · 1 passed</summary>" in page
+        assert '<details class="binary-details"><summary>Worker binary details</summary>' in page
+        assert "<details open" not in page and " open>" not in page
+        assert "/tasks/example" in page and "/tasks/failed" in page
+        assert ('http-equiv="refresh"' in page) == live
+
+
+def test_empty_attempt_history_does_not_show_disclosure():
+    page = publish.render_report({"rows": [{"name": "untested", "tasks": []}]})
+    assert "<details" not in page
+    assert "<td>—</td>" in page

@@ -48,7 +48,7 @@ def render_report(report, live=False):
             if isinstance(invocation, list) and all(isinstance(arg, str) for arg in invocation):
                 invocation = shlex.join(invocation)
             details.append(
-                "<br>"
+                "<li>"
                 + "; ".join(
                     f"{label}: {escape(value)}"
                     for label, value in (
@@ -59,24 +59,37 @@ def render_report(report, live=False):
                         ("Invocation", invocation),
                         ("SHA-256", run.get("worker_checksum_sha256", "unknown")),
                     )
-                ),
+                )
+                + "</li>",
             )
-        return "".join(details)
+        if not details:
+            return ""
+        return (
+            '<details class="binary-details"><summary>Worker binary details</summary><ul>'
+            + "".join(details)
+            + "</ul></details>"
+        )
 
     rows = []
     for row in report.get("rows", []):
         tasks = row.get("tasks") or []
-        links = (
-            "<br>".join(
-                f"{task_link(task.get('task_id'), f'Attempt {i}')}: {escape(task.get('state'))}; "
-                f"source {task_link(task.get('source_task_id'), task.get('source_task_id') or 'unknown')}"
+        if tasks:
+            passed = sum(task.get("state") == "completed" for task in tasks)
+            history = "".join(
+                "<li>"
+                + f"{task_link(task.get('task_id'), f'Attempt {i}')}: {escape(task.get('state'))}; "
+                + f"source {task_link(task.get('source_task_id'), task.get('source_task_id') or 'unknown')}"
                 + run_details(task)
+                + "</li>"
                 for i, task in enumerate(tasks, 1)
             )
-            or "—"
-        )
-        if row.get("different_source_tasks"):
-            links += "<br><strong>Different source tasks</strong>"
+            warning = "<strong>Different source tasks</strong>" if row.get("different_source_tasks") else ""
+            links = (
+                f"<details><summary>{len(tasks)} {'attempt' if len(tasks) == 1 else 'attempts'} · {passed} passed</summary>"
+                f'{warning}<ol class="attempt-history">{history}</ol></details>'
+            )
+        else:
+            links = "—"
         rows.append(
             "<tr>"
             + "".join(
@@ -96,6 +109,8 @@ def render_report(report, live=False):
 body{{font:16px system-ui,sans-serif;margin:2rem auto;padding:0 1rem;max-width:100rem;color:#17202a}}
 table{{border-collapse:collapse;width:100%}} th,td{{text-align:left;padding:.55rem;border-bottom:1px solid #ddd}}
 th{{background:#f1f5f8}} tr:nth-child(even){{background:#f8fafc}} .table{{overflow-x:auto}}
+summary{{cursor:pointer}} .attempt-history, .binary-details ul{{list-style:none;margin:.5rem 0;padding-left:1rem}}
+.attempt-history > li{{margin:.5rem 0}} .binary-details{{margin:.3rem 0}} .binary-details li{{overflow-wrap:anywhere}}
 /* Quick injects the navigation badge on the hosted site. */
 #__quick_nav{{top:auto !important;right:.5rem !important;bottom:.5rem !important;left:auto !important;font-size:0 !important}}
 #__quick_nav::after{{content:"Quick";font:600 .75rem/1 ui-monospace,SFMono-Regular,Consolas,monospace}}
