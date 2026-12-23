@@ -205,6 +205,12 @@ def render_report(report, live=False):
         else "This page is a published snapshot and does not update automatically."
     )
     script = LIVE_REFRESH_SCRIPT if live else ""
+    attempt_target = report.get("attempts_per_type")
+    target_note = (
+        f"<p><strong>Attempt target:</strong> {escape(attempt_target)} per workload, plus one after failure.</p>"
+        if attempt_target is not None
+        else ""
+    )
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Replay pool results</title><style>
@@ -229,7 +235,7 @@ summary{{cursor:pointer}} .attempt-table{{margin:.6rem 0 0 1rem}}
 <strong>Report generated:</strong> {escape(report.get("reported_at"))}</p>
 <p><strong>Coverage:</strong> {escape(report.get("passed"))}/{escape(report.get("eligible"))} eligible workloads;
 {escape(report.get("excluded"))} excluded. {escape(report.get("coverage_definition"))}</p>
-<p>{notice}</p>
+{target_note}<p>{notice}</p>
 <div class="table"><table><thead><tr><th>Workload</th><th>Coverage</th><th>Pass</th><th>Attempts</th><th>Status</th><th>Current source</th></tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div></main>{script}</body></html>"""
 

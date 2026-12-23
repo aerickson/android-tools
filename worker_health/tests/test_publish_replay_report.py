@@ -201,3 +201,9 @@ def test_binary_detail_ids_remain_stable_as_attempts_are_added():
     second = publish.render_report({"rows": [row]})
     pattern = r'<details class="binary-details" id="([a-f0-9]+)">'
     assert re.search(pattern, first).group(1) == re.search(pattern, second).group(1)
+
+
+def test_continuous_report_shows_attempt_target():
+    page = publish.render_report({"attempts_per_type": 2, "rows": []})
+    assert "<strong>Attempt target:</strong> 2 per workload, plus one after failure." in page
+    assert "Attempt target:" not in publish.render_report({"rows": []})

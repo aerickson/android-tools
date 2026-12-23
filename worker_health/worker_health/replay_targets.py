@@ -25,7 +25,7 @@ def configure_targets(args, session, existing):
     config = session.configuration()
     targets = config.get("targets")
     if targets:
-        if args.successes_per_type is not None or args.exit_on_full_coverage or not args.stop_on_full_coverage:
+        if args.attempts_per_type is not None or args.exit_on_full_coverage or not args.stop_on_full_coverage:
             raise ValueError("Targeted sessions do not accept coverage controls")
         args.task_ids = targets["task_ids"]
         args.attempts_per_target = targets["attempts_per_target"]
@@ -250,6 +250,7 @@ class TargetedReplayController(ReplayController):
 
     def snapshot(self):
         data = super().snapshot()
+        data.pop("attempts_per_type", None)
         data["targets"] = {
             "task_ids": self.args.task_ids,
             "attempts_per_target": self.args.attempts_per_target,

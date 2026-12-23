@@ -2,6 +2,7 @@
 
 import curses
 import logging
+import queue
 import threading
 import time
 import webbrowser
@@ -138,6 +139,8 @@ class Dashboard:
         self.info_limit = 0
         self.report_notice = ""
         self.task_notice = ""
+        if not hasattr(args, "manual_retry_requests"):
+            args.manual_retry_requests = queue.SimpleQueue()
 
     def run(self):
         return curses.wrapper(self.screen)
@@ -337,13 +340,37 @@ class Dashboard:
                     if getattr(self.args, "replay_wake", None):
                         self.args.replay_wake.set()
                 if not viewing and not getattr(self.args, "task_ids", []) and key == ord("+"):
-                    self.args.successes_per_type = (getattr(self.args, "successes_per_type", None) or 1) + 1
+                    self.args.attempts_per_type = (getattr(self.args, "attempts_per_type", None) or 2) + 1
                     logging.getLogger(__name__).info(
-                        "Success target raised to %s per type",
-                        self.args.successes_per_type,
+                        "Attempt limit raised to %s per type",
+                        self.args.attempts_per_type,
                     )
                     if getattr(self.args, "replay_wake", None):
                         self.args.replay_wake.set()
+                if not viewing and not getattr(self.args, "task_ids", []) and key in (ord("t"), ord("T")):
+                    row = next(
+                        (item for item in self.get_snapshot().get("rows", []) if item["key"] == self.tasks.selected),
+                        None,
+                    )
+                    if (
+                        row
+                        and row.get("consecutive_failures", 0)
+                        and row.get("status")
+                        not in (
+                            "running",
+                            "queued",
+                            "waiting",
+                            "uncertain",
+                            "in flight",
+                        )
+                    ):
+                        self.args.manual_retry_requests.put(row["key"])
+                        self.task_notice = "One retry requested for selected failed workload."
+                        if getattr(self.args, "replay_wake", None):
+                            self.args.replay_wake.set()
+                    else:
+                        self.task_notice = "Select an idle failed workload to request a retry."
+                    continue
                 if key == 9:
                     self.focus = 1 - self.focus
                 rows, columns = screen.getmaxyx()
@@ -435,7 +462,7 @@ class Dashboard:
             f"{snapshot.get('passed', 0)} targets passed"
             if getattr(self.args, "task_ids", [])
             else f"{'★ Full coverage' if snapshot.get('full_coverage') else 'Coverage'}: "
-            f"{snapshot.get('passed', 0)}/{snapshot.get('eligible', 0)} eligible types | Target: {snapshot.get('successes_per_type', 1)} successes/type | {snapshot.get('excluded', 0)} excluded"
+            f"{snapshot.get('passed', 0)}/{snapshot.get('eligible', 0)} eligible types | Target: {snapshot.get('attempts_per_type', 2)} attempts/type (+1 on failure) | {snapshot.get('excluded', 0)} excluded"
         )
         line(
             len(header),
@@ -667,7 +694,8 @@ class Dashboard:
                     commands.extend(
                         [
                             "F / E         Toggle pause / exit on full coverage",
-                            "+             Raise successes per type",
+                            "+             Raise attempt limit per type",
+                            "T             Retry selected failed workload once",
                         ],
                     )
             commands.append("")
@@ -705,7 +733,7 @@ class Dashboard:
                 ("F: Pause covered" if width >= 110 else "F: Pause", getattr(self.args, "stop_on_full_coverage", True)),
                 ("E: Exit covered" if width >= 110 else "E: Exit", getattr(self.args, "exit_on_full_coverage", False)),
             )
-            segments = [("+: Raise target | ", False)]
+            segments = [(f"Attempts: {snapshot.get('attempts_per_type', 2)} | +: raise", False)]
             if getattr(self.args, "task_ids", []):
                 settings = (("S: Submit", enabled),)
                 segments = [(f"Fixed batch: {self.args.attempts_per_target} submissions/target", False)]

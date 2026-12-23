@@ -41,7 +41,7 @@ def current_invocation(args, snapshot):
         for name, default in (("stop_on_full_coverage", True), ("exit_on_full_coverage", False)):
             command.append("--" + ("" if getattr(args, name, default) else "no-") + name.replace("_", "-"))
     for name in (
-        "successes_per_type",
+        "attempts_per_type",
         "worker_active_minutes",
         "tasks_per_worker",
         "poll_interval",
@@ -51,7 +51,7 @@ def current_invocation(args, snapshot):
         "output",
     ):
         value = getattr(args, name, None)
-        if targeted and name == "successes_per_type":
+        if targeted and name == "attempts_per_type":
             continue
         if value is not None:
             command.extend(["--" + name.replace("_", "-"), str(value)])

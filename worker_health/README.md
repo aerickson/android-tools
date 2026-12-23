@@ -397,7 +397,7 @@ Both pane headers show the visible row range and total, with `↑ earlier` and
   Enabled settings are bold; the bar explicitly labels submissions as enabled
   or paused. View-only mode puts M: Resume monitoring before the saved timestamp.
 - F toggles pause-when-covered (default on); E independently toggles
-  exit-when-covered (default off). Changes wake the scheduler; they take effect
+  exit-when-covered (default off). Both wait for the current attempt sweep. Changes wake the scheduler; they take effect
   at its next coverage check. The settings remain visible in the dashboard.
 - Up/Down moves the cursor one row and scrolls as needed.
 - Page Up/Left and Page Down/Right move one screen.
@@ -725,13 +725,24 @@ Logs worker health metrics to influx.
 ./influx_logger.py -h
 ```
 
-To run another sweep in an active replay dashboard, press **+** to raise the
-success target from 1 to 2 (or higher). Each eligible type runs until it reaches
-that many successful replays, then scheduling pauses with the default coverage
-settings. Existing results remain in the session. Submissions must be enabled
-with **S** or `--submit-on-start`; raising the target preserves that setting.
-The target is saved in the session report and restored on resume. Use
-`--successes-per-type 2` to set it explicitly from the command line.
+Continuous replay uses an attempt target per workload, defaulting to two. A
+workload whose most recent attempt failed can receive one extra retry, with
+exponential backoff. Attempts include input-validation failures as well as
+submitted tasks. After its limit it is marked `retry limit reached`; passing
+workloads stop at the attempt target. Coverage means at least one successful
+replay per eligible workload. F and E apply after the current attempt sweep is
+finished, so reaching coverage does not cut a sweep short. If failures prevent
+full coverage, the controller stays open but stops submitting when limits are
+reached.
+
+Press **+** to raise the attempt target, or select a failed workload and press
+**T** to allow one immediate retry of that workload. Submissions must be
+enabled with **S** or `--submit-on-start`; these controls do not enable them.
+The target is saved in the report and restored on resume; use
+`--attempts-per-type` to set it explicitly. The old `--successes-per-type`
+option is a compatibility alias and now counts attempts. Existing session
+attempt counts are retained, so already-over-limit failures are capped on
+restart and can be retried with **T**.
 
 #### Targeted replay batches
 

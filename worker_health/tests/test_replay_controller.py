@@ -59,6 +59,7 @@ def setup(mocker, tmp_path):
         submit_interval=60,
         dry_run=False,
         submissions_enabled=True,
+        attempts_per_type=1,
     )
     mocker.patch.object(controller, "load_discovery", return_value=Discovery(jobs, 1, 3, 3, 0))
     mocker.patch.object(controller, "save_discovery")
@@ -262,6 +263,7 @@ def test_fair_rotation_across_restart_and_rate_limit(setup):
 )
 def test_shuffling_changes_ties_but_preserves_coverage_attempts_and_age_priority(setup, mocker, histories, expected):
     instance, jobs = setup
+    instance.args.attempts_per_type = 3
     for job, (successes, attempts, last_attempt) in zip(jobs, histories):
         key = controller.workload_key(SOURCE, job)
         instance.state.ensure_job(key, job.name)
@@ -513,7 +515,7 @@ def cover_jobs(instance, jobs):
         key = controller.workload_key(SOURCE, job)
         instance.state.ensure_job(key, job.name)
         with instance.state.db:
-            instance.state.db.execute("UPDATE workloads SET successes=1 WHERE key=?", (key,))
+            instance.state.db.execute("UPDATE workloads SET successes=1, attempts=1 WHERE key=?", (key,))
 
 
 def test_default_pauses_and_resumes_only_for_new_types(setup):
@@ -561,13 +563,14 @@ def test_exit_independent_of_pause_and_checks_before_submission(setup, stop):
     instance.queue.createTask.assert_not_called()
 
 
-def test_disabling_pause_preserves_continuous_rotation(setup):
+def test_disabling_pause_still_respects_attempt_limit(setup):
     instance, jobs = setup
     cover_jobs(instance, jobs)
     instance.args.stop_on_full_coverage = False
     instance.tick()
     assert not instance.paused and not instance.exit_ready
-    instance.queue.createTask.assert_called_once()
+    instance.queue.createTask.assert_not_called()
+    assert "Attempt limits reached" in instance.message
 
 
 def test_pause_does_not_rerun_covered_types_while_uncovered_type_in_backoff(setup):
@@ -702,7 +705,7 @@ def test_disappeared_types_stay_in_session_after_restart(setup):
     assert snapshot["passed"] == snapshot["eligible"] == 3
     historical = next(row for row in snapshot["rows"] if row["key"] == original_key)
     assert historical["coverage"] == "passed"
-    assert historical["status"] == "saved source available" and not historical["source_present"]
+    assert historical["status"] == "attempt limit reached" and not historical["source_present"]
     resumed = controller.ReplayController(
         instance.queue,
         instance.manager,
@@ -765,7 +768,7 @@ def test_saved_source_replays_after_restart_without_source_api(setup):
     [
         (False, True, True, True),
         (True, False, True, True),
-        (True, True, True, False),
+        (True, True, True, True),
         (False, False, False, False),
     ],
 )
@@ -929,19 +932,19 @@ def test_destination_lock_is_shared_across_session_databases(tmp_path):
         pass
 
 
-def test_raise_success_target_runs_another_sweep_and_pauses(setup):
+def test_raise_attempt_target_runs_another_sweep_and_pauses(setup):
     instance, jobs = setup
     cover_jobs(instance, jobs)
     instance.tick()
     assert instance.paused
-    instance.args.successes_per_type = 2
+    instance.args.attempts_per_type = 2
     instance.queue.status.return_value = {"status": {"state": "completed"}}
     for minute in range(1, 5):
         instance.clock = lambda minute=minute: NOW + timedelta(minutes=minute)
         instance.tick()
     assert instance.queue.createTask.call_count == len(jobs)
     assert instance.paused
-    assert instance.report()["successes_per_type"] == 2
+    assert instance.report()["attempts_per_type"] == 2
     assert instance.report()["passed"] == len(jobs)
 
 
@@ -1191,3 +1194,86 @@ def test_refreshed_run_identity_does_not_get_overwritten_by_saved_evidence(setup
     saved = json.loads(instance.state.db.execute("SELECT evidence FROM observations").fetchone()[0])
     assert saved["runs"][0]["worker_id"] == "actual"
     assert saved["runs"][0]["worker_checksum_sha256"] == "a" * 64
+
+
+def test_attempt_limit_caps_successes_at_two_and_failures_at_three(setup):
+    instance, jobs = setup
+    instance.args.attempts_per_type = 2
+    instance.args.stop_on_full_coverage = False
+    for index, job in enumerate(jobs):
+        key = instance.job_key(job)
+        instance.state.ensure_job(key, job.name)
+        with instance.state.db:
+            instance.state.db.execute(
+                "UPDATE workloads SET attempts=?, successes=?, failures=? WHERE key=?",
+                (3, 0, 3, key) if index == 0 else (2, 1, 0, key),
+            )
+    instance.tick()
+    instance.queue.createTask.assert_not_called()
+    assert "Attempt limits reached" in instance.message
+    row = next(row for row in instance.snapshot()["rows"] if row["name"] == jobs[0].name)
+    assert row["status"] == "retry limit reached"
+    assert not instance.full_coverage
+
+
+def test_manual_retry_allows_one_more_for_already_over_limit_workload(setup):
+    import queue
+
+    instance, jobs = setup
+    instance.args.attempts_per_type = 2
+    instance.args.stop_on_full_coverage = False
+    instance.args.manual_retry_requests = queue.SimpleQueue()
+    for index, job in enumerate(jobs):
+        key = instance.job_key(job)
+        instance.state.ensure_job(key, job.name)
+        with instance.state.db:
+            instance.state.db.execute(
+                "UPDATE workloads SET attempts=?, successes=?, failures=?, retry_after=? WHERE key=?",
+                (16, 0, 16, (NOW + timedelta(hours=1)).timestamp(), key) if index == 0 else (2, 1, 0, 0, key),
+            )
+    failed_key = instance.job_key(jobs[0])
+    instance.args.manual_retry_requests.put(failed_key)
+    instance.tick()
+    instance.queue.createTask.assert_called_once()
+    assert instance.queue.createTask.call_args.args[1]["extra"]["replay"]["sourceTaskId"] == jobs[0].task_id
+    history = instance.state.history(failed_key)
+    assert history["attempts"] == history["manual_retry_until"] == 17
+    instance.queue.status.return_value = {"status": {"state": "failed"}}
+    instance.clock = lambda: NOW + timedelta(minutes=1)
+    instance.tick()
+    assert instance.queue.createTask.call_count == 1
+    assert "Attempt limits reached" in instance.message
+
+
+def test_full_coverage_waits_for_attempt_target_before_pausing(setup):
+    instance, jobs = setup
+    instance.args.attempts_per_type = 2
+    cover_jobs(instance, jobs)
+    instance.tick()
+    assert instance.full_coverage and not instance.paused
+    instance.queue.createTask.assert_called_once()
+
+
+def test_manual_retry_runs_even_when_full_coverage_would_exit(setup):
+    import queue
+
+    instance, jobs = setup
+    jobs[:] = jobs[:1]
+    instance.args.attempts_per_type = 2
+    instance.args.exit_on_full_coverage = True
+    instance.args.manual_retry_requests = queue.SimpleQueue()
+    cover_jobs(instance, jobs)
+    key = instance.job_key(jobs[0])
+    with instance.state.db:
+        instance.state.db.execute("UPDATE workloads SET attempts=16, failures=1 WHERE key=?", (key,))
+    instance.args.manual_retry_requests.put(key)
+    instance.tick()
+    assert instance.full_coverage and not instance.exit_ready and not instance.paused
+    instance.queue.createTask.assert_called_once()
+
+
+def test_legacy_success_flag_is_an_attempt_target_alias(mocker, caplog):
+    mocker.patch("sys.argv", ["replay_tc_pool.py", "--from", SOURCE, "--to", DESTINATION, "--successes-per-type", "3"])
+    args = cli.parse_args()
+    assert args.attempts_per_type == 3
+    assert "value counts attempts" in caplog.text

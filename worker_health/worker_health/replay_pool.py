@@ -129,20 +129,22 @@ viewing works offline. See "Replay client scopes" in README.md for scope details
         "--stop-on-full-coverage",
         action=argparse.BooleanOptionalAction,
         default=None,
-        help="Pause submissions while covered (default: project preference or on)",
+        help="Pause after the attempt sweep when covered (default: project preference or on)",
     )
     coverage.add_argument(
         "--exit-on-full-coverage",
         action=argparse.BooleanOptionalAction,
         default=None,
-        help="Exit when full coverage is confirmed (default: project preference or off)",
+        help="Exit after the attempt sweep when covered (default: project preference or off)",
     )
     coverage.add_argument(
+        "--attempts-per-type",
         "--successes-per-type",
+        dest="attempts_per_type",
         metavar="COUNT",
         type=positive_int,
         default=None,
-        help="Successful replays required per type (default: saved target or 1)",
+        help="Attempts per workload plus one after failure (default: saved target or 2; --successes-per-type is a legacy alias)",
     )
 
     scheduling = parser.add_argument_group("Scheduling")
@@ -215,6 +217,9 @@ viewing works offline. See "Replay client scopes" in README.md for scope details
     )
 
     args = parser.parse_args(argv)
+    supplied = argv if argv is not None else sys.argv[1:]
+    if any(option == "--successes-per-type" or option.startswith("--successes-per-type=") for option in supplied):
+        logger.warning("--successes-per-type is now a legacy alias for --attempts-per-type; the value counts attempts")
     args.coverage_overrides = {
         name for name in ("stop_on_full_coverage", "exit_on_full_coverage") if getattr(args, name) is not None
     }
@@ -241,7 +246,7 @@ viewing works offline. See "Replay client scopes" in README.md for scope details
     if args.task_ids and args.resume:
         parser.error("Resume fixed targets using --session PATH --resume")
     if args.task_ids and (
-        args.successes_per_type is not None or args.exit_on_full_coverage or not args.stop_on_full_coverage
+        args.attempts_per_type is not None or args.exit_on_full_coverage or not args.stop_on_full_coverage
     ):
         parser.error("Targeted sessions use their attempt cap and --stop-after-success instead of coverage controls")
     if bool(args.from_pool) != bool(args.queue):
@@ -300,10 +305,12 @@ def select_session(args, interactive):
         write_json(session.path / "session.json", {**config, "record_worker_checksum": saved_checksum})
     args.record_worker_checksum = saved_checksum
     configure_targets(args, session, existing)
+    if args.task_ids and args.attempts_per_type is not None:
+        raise ValueError("Targeted sessions use --attempts-per-target instead of --attempts-per-type")
     if not args.task_ids:
         apply_preferences(args)
-    if args.successes_per_type is None:
-        args.successes_per_type = session.report().get("successes_per_type", 1)
+    if args.attempts_per_type is None:
+        args.attempts_per_type = session.report().get("attempts_per_type", 2)
     args.view_only = existing and not args.resume
     if args.view_only and args.submit_on_start:
         raise ValueError("Viewing does not submit tasks; add --resume or select --new-session")

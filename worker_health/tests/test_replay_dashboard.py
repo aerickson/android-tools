@@ -489,7 +489,7 @@ def test_submit_key_enables_active_monitoring(mocker):
     assert args.submissions_enabled and args.replay_wake.is_set()
 
 
-def test_plus_raises_success_target_and_wakes_scheduler(mocker):
+def test_plus_raises_attempt_target_and_wakes_scheduler(mocker):
     args = SimpleNamespace(from_pool="source/pool", queue="target/pool", replay_wake=threading.Event())
     view = Dashboard(args, LogBuffer(), dict, threading.Event(), threading.Event())
     mocker.patch("curses.curs_set")
@@ -498,7 +498,7 @@ def test_plus_raises_success_target_and_wakes_scheduler(mocker):
     screen.getmaxyx.return_value = (30, 120)
     screen.getch.side_effect = [ord("+"), ord("q")]
     view.screen(screen)
-    assert args.successes_per_type == 2
+    assert args.attempts_per_type == 3
     assert args.replay_wake.is_set()
 
 
@@ -593,7 +593,7 @@ def test_dashboard_help_lists_report_and_scrolls_in_small_terminal(mocker):
             )
         if key == ord("?") and view.help_open:
             assert view.help_top == view.help_limit
-            assert any("Raise successes" in str(call) for call in screen.addnstr.call_args_list)
+            assert any("Raise attempt limit" in str(call) for call in screen.addnstr.call_args_list)
         return key
 
     screen.getch.side_effect = getch
@@ -636,3 +636,23 @@ def test_open_destination_worker_page_from_dashboard(mocker):
         "https://firefox-ci-tc.services.mozilla.com/provisioners/dest/worker-types/pool"
         "?sortBy=Last%20Active&sortDirection=desc",
     )
+
+
+def test_manual_retry_key_queues_selected_failure_without_enabling_submissions(mocker):
+    args = SimpleNamespace(
+        from_pool="source/pool",
+        queue="target/pool",
+        submissions_enabled=False,
+        replay_wake=threading.Event(),
+    )
+    row = {"key": "failed-workload", "consecutive_failures": 2}
+    view = Dashboard(args, LogBuffer(), lambda: {"rows": [row]}, threading.Event(), threading.Event())
+    view.tasks.selected = row["key"]
+    mocker.patch.object(view, "draw")
+    mocker.patch("curses.curs_set")
+    mocker.patch("curses.has_colors", return_value=False)
+    screen = mocker.Mock()
+    screen.getch.side_effect = [ord("t"), ord("q")]
+    view.screen(screen)
+    assert args.manual_retry_requests.get_nowait() == row["key"]
+    assert args.replay_wake.is_set() and not args.submissions_enabled

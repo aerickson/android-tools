@@ -375,3 +375,12 @@ def test_viewing_does_not_enable_checksum(mocker):
     with pytest.raises(ValueError, match="Resume the session"):
         cli.select_session(args, False)
     assert not session.configuration().get("record_worker_checksum", False)
+
+
+def test_attempt_target_is_restored_when_resuming(mocker):
+    args = arguments(mocker, "--from", SOURCE, "--to", DESTINATION, "--attempts-per-type", "4")
+    session = cli.select_session(args, False)
+    sessions.write_json(session.report_path, {**session.report(), "attempts_per_type": 4})
+    resumed = arguments(mocker, "--session", str(session.path), "--resume")
+    cli.select_session(resumed, False)
+    assert resumed.attempts_per_type == 4

@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import random
+import queue
 import sqlite3
 from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
@@ -116,6 +117,8 @@ class ControllerState:
                 );
             """)
             columns = {row[1] for row in self.db.execute("PRAGMA table_info(workloads)")}
+            if "manual_retry_until" not in columns:
+                self.db.execute("ALTER TABLE workloads ADD COLUMN manual_retry_until INTEGER NOT NULL DEFAULT 0")
             if "source_task_id" not in columns:
                 self.db.execute("ALTER TABLE workloads ADD COLUMN source_task_id TEXT")
             if "last_seen" not in columns:
@@ -241,8 +244,8 @@ class ReplayController:
         self.refresh_view()
 
     @property
-    def success_target(self):
-        return getattr(self.args, "successes_per_type", None) or 1
+    def attempt_target(self):
+        return getattr(self.args, "attempts_per_type", None) or 2
 
     def coverage_state(self):
         passed, eligible, _ = self.display_rows()
@@ -273,7 +276,27 @@ class ReplayController:
         self.last_discovery = now
 
     def candidate_allowed(self, key, history):
-        return not (getattr(self.args, "stop_on_full_coverage", True) and history["successes"] >= self.success_target)
+        if history["manual_retry_until"] > history["attempts"]:
+            return True
+        return history["attempts"] < self.attempt_target + (1 if history["failures"] else 0)
+
+    def process_manual_retries(self):
+        requests = getattr(self.args, "manual_retry_requests", None)
+        if requests is None or getattr(self.args, "task_ids", []):
+            return
+        while True:
+            try:
+                key = requests.get_nowait()
+            except queue.Empty:
+                return
+            history = self.state.history(key)
+            if history and history["failures"] and key not in {row["workload"] for row in self.state.active()}:
+                with self.state.db:
+                    self.state.db.execute(
+                        "UPDATE workloads SET manual_retry_until=attempts+1, retry_after=0 WHERE key=?",
+                        (key,),
+                    )
+                logger.info("One manual retry allowed for %s", history["name"])
 
     def update_coverage(self):
         passed, eligible, full = self.coverage_state()
@@ -282,8 +305,13 @@ class ReplayController:
         elif self.full_coverage and not full:
             logger.info("Coverage changed: %s/%s eligible types; checking uncovered workloads", passed, eligible)
         self.full_coverage = full
-        self.exit_ready = full and getattr(self.args, "exit_on_full_coverage", False)
-        self.paused = full and getattr(self.args, "stop_on_full_coverage", True)
+        sweep_done = not self.state.active() and all(
+            not self.candidate_allowed(key, self.state.history(key))
+            for key, job in self.known_jobs.items()
+            if "payload" in job.task and not missing_scopes(job.task, self.args.queue, self.granted)
+        )
+        self.exit_ready = full and sweep_done and getattr(self.args, "exit_on_full_coverage", False)
+        self.paused = full and sweep_done and getattr(self.args, "stop_on_full_coverage", True)
         return self.paused or self.exit_ready
 
     def refresh_view(self):
@@ -428,6 +456,7 @@ class ReplayController:
         now = now or self.clock()
         self.progress("Checking submitted tasks")
         self.reconcile(now)
+        self.process_manual_retries()
         self.progress("Reading current client scopes")
         self.granted = self.auth.currentScopes()["scopes"]
         self.scopes_checked_at = self.clock().isoformat()
@@ -593,8 +622,22 @@ class ReplayController:
             self.outstanding += 1
             return  # At most one submission each cycle, even after long preflight checks.
         self.refresh_view()
+        budget_jobs = [
+            (key, job)
+            for key, job in self.known_jobs.items()
+            if "payload" in job.task
+            and not missing_scopes(job.task, self.args.queue, self.granted)
+            and self.state.history(key)["expired_source_id"] != job.task_id
+        ]
+        limits_reached = bool(budget_jobs) and all(
+            not self.candidate_allowed(key, self.state.history(key)) for key, _ in budget_jobs
+        )
         self.message = (
-            "Inputs expired; waiting for newer job"
+            "Waiting for in-flight tasks; other attempt limits reached"
+            if limits_reached and self.state.active()
+            else "Attempt limits reached; raise the limit or retry a failed workload"
+            if limits_reached
+            else "Inputs expired; waiting for newer job"
             if any(row.get("expired_source_id") for row in self.histories.values())
             else "No eligible workload ready (permissions, in-flight work, or backoff)"
         )
@@ -623,10 +666,13 @@ class ReplayController:
         rows = []
         current_keys = {self.job_key(job) for job in self.jobs}
         for key, job in self.known_jobs.items():
-            history = self.histories.get(key, {"successes": 0, "attempts": 0, "retry_after": 0})
+            history = self.histories.get(
+                key,
+                {"successes": 0, "attempts": 0, "failures": 0, "manual_retry_until": 0, "retry_after": 0},
+            )
             denied = missing_scopes(job.task, self.args.queue, self.granted)
             eligible += not denied
-            passed += (history["successes"] >= self.success_target) and not denied
+            passed += (history["successes"] > 0) and not denied
             task = self.active_tasks.get(key)
             task_state = task["state"] if task else None
             elapsed = "-"
@@ -648,6 +694,13 @@ class ReplayController:
                     "in flight",
                 )
                 if key in self.active_types
+                else "retry limit reached"
+                if history.get("failures", 0)
+                and history["attempts"] >= self.attempt_target + 1
+                and history["manual_retry_until"] <= history["attempts"]
+                and not getattr(self.args, "task_ids", [])
+                else "attempt limit reached"
+                if not self.candidate_allowed(key, history) and not getattr(self.args, "task_ids", [])
                 else "saved source available"
                 if key not in current_keys and "payload" in job.task
                 else "history only"
@@ -656,7 +709,7 @@ class ReplayController:
                 if history["retry_after"] > now
                 else "ready"
             )
-            covered = history["successes"] >= self.success_target
+            covered = history["successes"] > 0
             failed = bool(history.get("failures", 0))
             active = key in self.active_types
             coverage = (
@@ -697,14 +750,14 @@ class ReplayController:
                 "full_coverage": False,
                 "paused": not getattr(self.args, "submissions_enabled", False),
                 "submissions_enabled": getattr(self.args, "submissions_enabled", False),
-                "successes_per_type": self.success_target,
+                "attempts_per_type": self.attempt_target,
                 "stop_on_full_coverage": getattr(self.args, "stop_on_full_coverage", True),
                 "exit_on_full_coverage": getattr(self.args, "exit_on_full_coverage", False),
                 "report_path": getattr(self.args, "report", None),
             }
         passed, eligible, rows = self.display_rows()
         data = {
-            "successes_per_type": self.success_target,
+            "attempts_per_type": self.attempt_target,
             "refreshing": self.last_discovery is None,
             "workers": self.workers,
             "sampled_at": self.sampled_at,
@@ -728,6 +781,7 @@ class ReplayController:
                     "coverage": coverage.plain,
                     "successes": successes,
                     "attempts": attempts,
+                    "consecutive_failures": self.histories.get(key, {}).get("failures", 0),
                     "status": status.plain,
                     "elapsed": elapsed.plain,
                     "observed_at": self.clock().timestamp(),
@@ -755,7 +809,7 @@ class ReplayController:
             return self.snapshot()
         data = self.snapshot()
         data["coverage_definition"] = (
-            f"At least {self.success_target} observed successful replay(s) per eligible name/scope variant observed during this session; "
+            "At least one observed successful replay per eligible name/scope variant observed during this session; "
             "includes session successes across restarts, not worker-image or per-worker coverage. "
             "Discovery uses bounded recent source history."
         )
@@ -833,7 +887,7 @@ class ReplayController:
         return Group(
             Text(
                 f"Active workers: {self.workers} | Outstanding: {self.outstanding}/{self.limit} | "
-                f"{'★ Full coverage' if full else 'Coverage'}: {passed}/{eligible} eligible types | Target: {self.success_target} successes/type | "
+                f"{'★ Full coverage' if full else 'Coverage'}: {passed}/{eligible} eligible types | Target: {self.attempt_target} attempts/type (+1 after failure) | "
                 f"{len(self.known_jobs) - eligible} excluded",
                 style="bold green" if full else "",
             ),

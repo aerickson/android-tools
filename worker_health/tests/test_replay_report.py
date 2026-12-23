@@ -29,7 +29,7 @@ def test_explicit_report_updates_atomically(tmp_path, mocker):
     report.write({"full_coverage": True, "passed": 2})
     data = json.loads(path.read_text())
     html_path = path.with_suffix(".html")
-    assert 'http-equiv="refresh"' in html_path.read_text()
+    assert "setInterval(refresh, 30000)" in html_path.read_text()
     assert "2/—" in html_path.read_text()
     assert data["exit_reason"] is None
     assert data["destination_pool"] == "c/d"
