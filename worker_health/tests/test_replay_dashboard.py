@@ -571,3 +571,26 @@ def test_help_popup_keeps_underlying_dashboard_visible(mocker):
     assert any("Replay: source/pool → dest/pool" in text for text in rendered)
     assert any("Dashboard keys" in text for text in rendered)
     assert view.help_open
+
+
+def test_dashboard_help_lists_report_and_scrolls_in_small_terminal(mocker):
+    args = SimpleNamespace(from_pool="source/pool", queue="dest/pool", submissions_enabled=False)
+    view = Dashboard(args, LogBuffer(), dict, threading.Event(), threading.Event())
+    mocker.patch("curses.curs_set")
+    mocker.patch("curses.has_colors", return_value=False)
+    screen = mocker.Mock()
+    screen.getmaxyx.return_value = (16, 80)
+    keys = iter([ord("?"), curses.KEY_END, ord("?"), ord("q")])
+
+    def getch():
+        key = next(keys)
+        if key == curses.KEY_END:
+            assert view.help_limit > 0
+            assert any("I then W" in str(call) for call in screen.addnstr.call_args_list)
+        if key == ord("?") and view.help_open:
+            assert view.help_top == view.help_limit
+            assert any("Raise successes" in str(call) for call in screen.addnstr.call_args_list)
+        return key
+
+    screen.getch.side_effect = getch
+    view.screen(screen)

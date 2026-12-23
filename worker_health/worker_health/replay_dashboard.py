@@ -131,6 +131,8 @@ class Dashboard:
         self.client_notice = ""
         self.info_open = False
         self.help_open = False
+        self.help_top = 0
+        self.help_limit = 0
         self.info_top = 0
         self.info_limit = 0
         self.report_notice = ""
@@ -168,6 +170,32 @@ class Dashboard:
                 if self.help_open:
                     if key in (ord("?"), ord("q"), ord("Q"), 27):
                         self.help_open = False
+                    elif key in (
+                        curses.KEY_UP,
+                        curses.KEY_DOWN,
+                        curses.KEY_PPAGE,
+                        curses.KEY_NPAGE,
+                        curses.KEY_LEFT,
+                        curses.KEY_RIGHT,
+                        curses.KEY_HOME,
+                        curses.KEY_END,
+                    ):
+                        page = max(1, screen.getmaxyx()[0] - 5)
+                        if key == curses.KEY_HOME:
+                            self.help_top = 0
+                        elif key == curses.KEY_END:
+                            self.help_top = self.help_limit
+                        else:
+                            delta = (
+                                -1
+                                if key == curses.KEY_UP
+                                else 1
+                                if key == curses.KEY_DOWN
+                                else -page
+                                if key in (curses.KEY_PPAGE, curses.KEY_LEFT)
+                                else page
+                            )
+                            self.help_top = max(0, min(self.help_limit, self.help_top + delta))
                     elif key == 3:
                         self.stop.set()
                         if getattr(self.args, "replay_wake", None):
@@ -178,6 +206,7 @@ class Dashboard:
                     continue
                 if key == ord("?"):
                     self.help_open = True
+                    self.help_top = 0
                     continue
                 if self.info_open:
                     if key in (ord("i"), ord("I"), ord("q"), ord("Q"), 27):
@@ -582,6 +611,7 @@ class Dashboard:
             commands = [
                 "W             Open the web report",
                 "I / Esc / Q   Return to the dashboard",
+                "",
                 "Up/Down       Scroll one line",
                 "PgUp/PgDn     Scroll one page (also Left/Right)",
                 "Home/End      Jump to the start or end",
@@ -593,6 +623,7 @@ class Dashboard:
                 "A             Switch needed/full grants",
                 *([] if getattr(self.args, "view_only", False) else ["R             Recheck permissions"]),
                 "P / Esc / Q   Return to the dashboard",
+                "",
                 "Up/Down       Scroll one line",
                 "PgUp/PgDn     Scroll one page (also Left/Right)",
                 "Home/End      Jump to the start or end",
@@ -602,11 +633,15 @@ class Dashboard:
             commands = [
                 "O             Open the selected task",
                 "I / P         Open session info / permissions",
+                "I then W      Open the web report",
+                "P then O      Open the Firefox CI client page",
+                "",
                 "Tab           Switch task and log panes",
                 "Up/Down       Move or scroll one row",
                 "PgUp/PgDn     Move one page (also Left/Right)",
                 "Home/End      Jump to the start or end",
             ]
+            commands.append("")
             if getattr(self.args, "view_only", False):
                 commands.append("R             Resume monitoring")
             else:
@@ -618,16 +653,24 @@ class Dashboard:
                             "+             Raise successes per type",
                         ],
                     )
+            commands.append("")
             commands.append("Q / Ctrl+C    Stop monitoring")
-        commands.append("? / Esc / Q   Close this help")
-        box_width = min(width - 2, max(len(title) + 4, *(len(command) + 4 for command in commands)))
-        top = max(0, (height - len(commands) - 3) // 2)
+        if self.info_open or self.permissions_open:
+            commands.extend(["", "Ctrl+C        Stop monitoring"])
+        footer = "? / Esc / Q: close | Up/Down, PgUp/PgDn, Home/End: scroll"
+        box_width = min(width - 2, max(len(title) + 4, len(footer) + 4, *(len(command) + 4 for command in commands)))
+        available = max(1, min(len(commands), height - 5))
+        self.help_limit = max(0, len(commands) - available)
+        self.help_top = min(self.help_top, self.help_limit)
+        top = max(0, (height - available - 5) // 2)
         left = max(0, (width - box_width) // 2)
         line(top, "┌" + "─" * (box_width - 2) + "┐", curses.A_BOLD, x=left)
         line(top + 1, "│ " + title.ljust(box_width - 4) + " │", curses.A_BOLD, x=left)
-        for offset, command in enumerate(commands, 2):
+        line(top + 2, "│ " + " " * (box_width - 4) + " │", x=left)
+        for offset, command in enumerate(commands[self.help_top : self.help_top + available], 3):
             line(top + offset, "│ " + command.ljust(box_width - 4) + " │", x=left)
-        line(top + len(commands) + 2, "└" + "─" * (box_width - 2) + "┘", x=left)
+        line(top + available + 3, "│ " + footer.ljust(box_width - 4) + " │", curses.A_DIM, x=left)
+        line(top + available + 4, "└" + "─" * (box_width - 2) + "┘", x=left)
         screen.refresh()
 
     def draw_action_bar(self, screen, snapshot, y, width):
