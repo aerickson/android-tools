@@ -206,4 +206,46 @@ def test_binary_detail_ids_remain_stable_as_attempts_are_added():
 def test_continuous_report_shows_attempt_target():
     page = publish.render_report({"attempts_per_type": 2, "rows": []})
     assert "<strong>Attempt target:</strong> 2 per workload, plus one after failure." in page
+    assert "<strong>Retry-limited workloads:</strong> 0" in page
     assert "Attempt target:" not in publish.render_report({"rows": []})
+
+
+def test_report_counts_recorded_replay_tasks_by_state():
+    states = [
+        "completed",
+        "completed",
+        "failed",
+        "running",
+        "pending",
+        "unscheduled",
+        "exception",
+        "rejected",
+        "reserved",
+        "unexpected",
+    ]
+    page = publish.render_report(
+        {"rows": [{"tasks": [{"task_id": str(i), "state": state} for i, state in enumerate(states)]}]},
+    )
+    assert (
+        "<strong>Replay tasks:</strong> 10 recorded · 2 succeeded · 1 failed · 1 running · 2 queued/waiting"
+        " · 1 exception · 1 rejected · 1 submission uncertain · 1 other/unknown"
+    ) in page
+
+
+def test_empty_report_has_zero_task_counts():
+    page = publish.render_report({"rows": []})
+    assert "<strong>Replay tasks:</strong> 0 recorded · 0 succeeded · 0 failed · 0 running · 0 queued/waiting" in page
+
+
+def test_retry_limit_count_is_based_on_workload_status():
+    page = publish.render_report(
+        {
+            "attempts_per_type": 2,
+            "rows": [
+                {"status": "retry limit reached"},
+                {"status": "retry limit reached"},
+                {"status": "running"},
+            ],
+        },
+    )
+    assert "<strong>Retry-limited workloads:</strong> 2" in page

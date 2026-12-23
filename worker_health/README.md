@@ -286,6 +286,10 @@ named with its UTC start timestamp, sanitized source and destination pool names,
 and a unique suffix, and contains `session.json`, private `state.sqlite3`, and
 `report.json`. Active monitoring also writes `report.html` alongside the JSON;
 open it locally to watch the snapshot refresh automatically every 30 seconds.
+The report summarizes recorded replay tasks by outcome, with running and queued
+tasks shown separately; exceptions, rejected submissions, and uncertain
+submissions are reported separately when present. These counts describe task
+records, not per-run retries or input-validation failures.
 Attempt histories expand into a full-width attempts table, with worker binary
 details available for each attempt. The live report preserves open disclosures
 and scroll position when it refreshes, and includes a Refresh now button.

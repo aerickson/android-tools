@@ -10,6 +10,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 from urllib.parse import quote
 
@@ -157,6 +158,27 @@ def render_report(report, live=False):
             + "</ul></details>"
         )
 
+    task_states = Counter(
+        task.get("state") or "unknown" for row in report.get("rows", []) for task in row.get("tasks", []) or []
+    )
+    counts = [
+        (sum(task_states.values()), "recorded"),
+        (task_states["completed"], "succeeded"),
+        (task_states["failed"], "failed"),
+        (task_states["running"], "running"),
+        (task_states["pending"] + task_states["unscheduled"], "queued/waiting"),
+    ]
+    counts.extend(
+        (task_states[state], label if task_states[state] == 1 or state != "exception" else "exceptions")
+        for state, label in (("exception", "exception"), ("rejected", "rejected"), ("reserved", "submission uncertain"))
+        if task_states[state]
+    )
+    known_states = {"completed", "failed", "running", "pending", "unscheduled", "exception", "rejected", "reserved"}
+    other = sum(count for state, count in task_states.items() if state not in known_states)
+    if other:
+        counts.append((other, "other/unknown"))
+    task_summary = " · ".join(f"{count} {label}" for count, label in counts)
+
     rows = []
     for index, row in enumerate(report.get("rows", [])):
         tasks = row.get("tasks") or []
@@ -206,8 +228,10 @@ def render_report(report, live=False):
     )
     script = LIVE_REFRESH_SCRIPT if live else ""
     attempt_target = report.get("attempts_per_type")
+    retry_limited = sum(row.get("status") == "retry limit reached" for row in report.get("rows", []))
     target_note = (
-        f"<p><strong>Attempt target:</strong> {escape(attempt_target)} per workload, plus one after failure.</p>"
+        f"<p><strong>Attempt target:</strong> {escape(attempt_target)} per workload, plus one after failure. "
+        f"<strong>Retry-limited workloads:</strong> {retry_limited}</p>"
         if attempt_target is not None
         else ""
     )
@@ -235,6 +259,7 @@ summary{{cursor:pointer}} .attempt-table{{margin:.6rem 0 0 1rem}}
 <strong>Report generated:</strong> {escape(report.get("reported_at"))}</p>
 <p><strong>Coverage:</strong> {escape(report.get("passed"))}/{escape(report.get("eligible"))} eligible workloads;
 {escape(report.get("excluded"))} excluded. {escape(report.get("coverage_definition"))}</p>
+<p><strong>Replay tasks:</strong> {task_summary}</p>
 {target_note}<p>{notice}</p>
 <div class="table"><table><thead><tr><th>Workload</th><th>Coverage</th><th>Pass</th><th>Attempts</th><th>Status</th><th>Current source</th></tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div></main>{script}</body></html>"""
