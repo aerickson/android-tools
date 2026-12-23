@@ -119,7 +119,7 @@ def test_session_info_navigation_and_open_report(mocker, tmp_path):
     mocker.patch("curses.has_colors", return_value=False)
     screen = mocker.Mock()
     screen.getmaxyx.return_value = (20, 80)
-    screen.getch.side_effect = [ord("i"), ord("s"), ord("f"), ord("o"), ord("w"), curses.KEY_END, 27, ord("q")]
+    screen.getch.side_effect = [ord("i"), ord("s"), ord("f"), ord("o"), ord("r"), curses.KEY_END, 27, ord("q")]
     view.screen(screen)
     browser.assert_called_once_with(session.report_path.as_uri())
     assert view.info_top == view.info_limit > 0
@@ -143,7 +143,7 @@ def test_permissions_keys_recheck_without_changing_submission_settings(mocker):
     mocker.patch("curses.has_colors", return_value=False)
     screen = mocker.Mock()
     screen.getmaxyx.return_value = (30, 120)
-    keys = iter([ord("p"), ord("a"), ord("s"), ord("f"), ord("r"), 27, ord("q")])
+    keys = iter([ord("p"), ord("a"), ord("s"), ord("f"), ord("k"), 27, ord("q")])
 
     def getch():
         key = next(keys)
@@ -170,7 +170,7 @@ def test_permissions_saved_view_does_not_recheck_or_resume(mocker):
     mocker.patch("curses.has_colors", return_value=False)
     screen = mocker.Mock()
     screen.getmaxyx.return_value = (30, 120)
-    screen.getch.side_effect = [ord("p"), ord("r"), ord("q"), ord("r")]
+    screen.getch.side_effect = [ord("p"), ord("k"), ord("q"), ord("m")]
     view.screen(screen)
     assert not args.replay_wake.is_set()
     assert not view.recheck_pending
@@ -464,7 +464,7 @@ def test_view_mode_blocks_load_controls_and_requires_resume(mocker):
     mocker.patch("curses.has_colors", return_value=False)
     screen = mocker.Mock()
     screen.getmaxyx.return_value = (30, 120)
-    screen.getch.side_effect = [ord("s"), ord("f"), ord("e"), ord("r")]
+    screen.getch.side_effect = [ord("s"), ord("f"), ord("e"), ord("m")]
     view.screen(screen)
     assert args.resume_requested
     assert not args.submissions_enabled
@@ -586,9 +586,9 @@ def test_dashboard_help_lists_report_and_scrolls_in_small_terminal(mocker):
         key = next(keys)
         if key == curses.KEY_END:
             assert view.help_limit > 0
-            assert any("W             Open report in browser" in str(call) for call in screen.addnstr.call_args_list)
+            assert any("R             Open report in browser" in str(call) for call in screen.addnstr.call_args_list)
             assert any(
-                "C             Open Firefox CI client page in browser" in str(call)
+                "W             Open destination workers in browser" in str(call)
                 for call in screen.addnstr.call_args_list
             )
         if key == ord("?") and view.help_open:
@@ -613,24 +613,26 @@ def test_open_web_report_from_dashboard(mocker, tmp_path):
     mocker.patch("curses.has_colors", return_value=False)
     screen = mocker.Mock()
     screen.getmaxyx.return_value = (20, 80)
-    screen.getch.side_effect = [ord("W"), ord("q")]
+    screen.getch.side_effect = [ord("R"), ord("q")]
     view.screen(screen)
     browser.assert_called_once_with(session.report_path.as_uri())
 
 
-def test_open_client_page_from_dashboard(mocker):
+def test_open_destination_worker_page_from_dashboard(mocker):
     args = SimpleNamespace(from_pool="source/pool", queue="dest/pool")
-    snapshot = {"permissions": permission_summary([], args.queue, client_id="client-id")}
-    view = Dashboard(args, LogBuffer(), lambda: snapshot, threading.Event(), threading.Event())
+    view = Dashboard(args, LogBuffer(), dict, threading.Event(), threading.Event())
     browser = mocker.patch("worker_health.replay_dashboard.webbrowser.open", return_value=True)
     mocker.patch(
         "worker_health.replay_dashboard.threading.Thread",
-        side_effect=lambda target, args, daemon: SimpleNamespace(start=lambda: target(*args)),
+        side_effect=lambda target, args=(), daemon=True: SimpleNamespace(start=lambda: target(*args)),
     )
     mocker.patch("curses.curs_set")
     mocker.patch("curses.has_colors", return_value=False)
     screen = mocker.Mock()
     screen.getmaxyx.return_value = (20, 80)
-    screen.getch.side_effect = [ord("C"), ord("q")]
+    screen.getch.side_effect = [ord("W"), ord("q")]
     view.screen(screen)
-    browser.assert_called_once_with(snapshot["permissions"]["client_url"])
+    browser.assert_called_once_with(
+        "https://firefox-ci-tc.services.mozilla.com/provisioners/dest/worker-types/pool"
+        "?sortBy=Last%20Active&sortDirection=desc",
+    )

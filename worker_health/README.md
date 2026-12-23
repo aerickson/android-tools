@@ -354,11 +354,11 @@ Both pane headers show the visible row range and total, with `↑ earlier` and
 `↓ more` when content is offscreen. Log positions refer to the retained buffer.
 
 - `?` opens a key-command popup for the current screen; `?`, Esc, or Q closes it.
-- W opens the web report and C opens the Firefox CI client page in your browser.
+- R opens the web report and W opens the destination worker-pool page in your browser.
 - Tab switches between task and log panes; the focused pane is highlighted.
 - I opens session info with the start date, full source and destination pool
   names, complete session/report paths, and an invocation reflecting the current
-  settings. W opens the report in your browser. Scroll with Up/Down, Page Up/Page
+  settings. R opens the report in your browser. Scroll with Up/Down, Page Up/Page
   Down, or Home/End; I, Esc, or Q returns to the dashboard. Commands assume the
   `worker_health` project directory. Saved-view invocations stay read-only;
   live invocations resume the same session and preserve submission settings.
@@ -374,16 +374,16 @@ Both pane headers show the visible row range and total, with `↑ earlier` and
   artifact wildcard is labeled separately because it spans SCM levels.
   Scroll with Up/Down, Page Up/Page Down, or Home/End. P, Esc, or Q returns to
   the dashboard; Ctrl+C stops monitoring.
-- Within permissions, R wakes active monitoring to recheck effective client
+- Within permissions, K wakes active monitoring to recheck effective client
   scopes without changing submission or coverage settings. Saved views show
   saved permissions; return to the dashboard and resume monitoring to recheck.
-- In view mode, R resumes monitoring; load controls are disabled and elapsed
+- In view mode, M resumes monitoring; load controls are disabled and elapsed
   times remain frozen at the saved sample.
 - In active monitoring, S toggles submissions (default off on every launch).
   The action bar uses black text on cyan during live monitoring and black on
   yellow in view-only mode, with reverse video on terminals without color.
   Enabled settings are bold; the bar explicitly labels submissions as enabled
-  or paused. View-only mode puts R: Resume monitoring before the saved timestamp.
+  or paused. View-only mode puts M: Resume monitoring before the saved timestamp.
 - F toggles pause-when-covered (default on); E independently toggles
   exit-when-covered (default off). Changes wake the scheduler; they take effect
   at its next coverage check. The settings remain visible in the dashboard.

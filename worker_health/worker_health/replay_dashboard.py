@@ -9,6 +9,7 @@ from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 from textwrap import wrap
+from urllib.parse import quote
 
 from create_tc_task import format_elapsed
 
@@ -208,13 +209,17 @@ class Dashboard:
                     self.help_open = True
                     self.help_top = 0
                     continue
+                if key in (ord("r"), ord("R")):
+                    path = report_path(self.args, self.get_snapshot())
+                    if path:
+                        threading.Thread(target=self.open_report, args=(path,), daemon=True).start()
+                    continue
+                if key in (ord("w"), ord("W")):
+                    threading.Thread(target=self.open_worker, daemon=True).start()
+                    continue
                 if self.info_open:
                     if key in (ord("i"), ord("I"), ord("q"), ord("Q"), 27):
                         self.info_open = False
-                    elif key in (ord("w"), ord("W")):
-                        path = report_path(self.args, self.get_snapshot())
-                        if path:
-                            threading.Thread(target=self.open_report, args=(path,), daemon=True).start()
                     else:
                         page = max(1, screen.getmaxyx()[0] - 5)
                         moves = {
@@ -244,7 +249,7 @@ class Dashboard:
                     elif key in (ord("c"), ord("C")):
                         url = self.permissions(self.get_snapshot())["client_url"]
                         threading.Thread(target=self.open_client, args=(url,), daemon=True).start()
-                    elif key in (ord("r"), ord("R")) and not getattr(self.args, "view_only", False):
+                    elif key in (ord("k"), ord("K")) and not getattr(self.args, "view_only", False):
                         self.recheck_previous = self.permissions(self.get_snapshot()).get("checked_at")
                         self.recheck_pending = True
                         if getattr(self.args, "replay_wake", None):
@@ -290,15 +295,6 @@ class Dashboard:
                     self.info_open = True
                     self.info_top = 0
                     continue
-                if key in (ord("c"), ord("C")):
-                    url = self.permissions(self.get_snapshot())["client_url"]
-                    threading.Thread(target=self.open_client, args=(url,), daemon=True).start()
-                    continue
-                if key in (ord("w"), ord("W")):
-                    path = report_path(self.args, self.get_snapshot())
-                    if path:
-                        threading.Thread(target=self.open_report, args=(path,), daemon=True).start()
-                    continue
                 if key in (ord("o"), ord("O")):
                     row = next(
                         (row for row in self.get_snapshot().get("rows", []) if row["key"] == self.tasks.selected),
@@ -317,7 +313,7 @@ class Dashboard:
                         self.task_notice = "Select a workload to open its task."
                     continue
                 viewing = getattr(self.args, "view_only", False)
-                if viewing and key in (ord("r"), ord("R")):
+                if viewing and key in (ord("m"), ord("M")):
                     self.args.resume_requested = True
                     return
                 if not viewing and key in (ord("s"), ord("S")):
@@ -518,7 +514,11 @@ class Dashboard:
             frame = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[int(time.monotonic() * 10) % 10]
             message = f"{frame} {message}"
         line(height - 3, message, self.colors.get(3, 0))
-        line(height - 1, "O: task | W: report | C: client | I: info | P: permissions | ?: help | Q: stop", curses.A_DIM)
+        line(
+            height - 1,
+            "O: task | R: report | W: workers | I: info | P: permissions | ?: help | Q: stop",
+            curses.A_DIM,
+        )
         if refresh:
             screen.refresh()
 
@@ -581,7 +581,7 @@ class Dashboard:
             ("Session directory", heading),
             (session_path or "Not available", 0),
             ("", 0),
-            ("Report — W: open in browser", heading),
+            ("Report — R: open in browser", heading),
             (str(report_path(self.args, snapshot) or "Initializing"), 0),
             ("", 0),
             ("Invocation with current settings", heading),
@@ -611,7 +611,7 @@ class Dashboard:
         )
         line(
             height - 1,
-            "I/Esc/Q: back | W: open report in browser | ?: help | ↑/↓ PgUp/PgDn Home/End: scroll",
+            "I/Esc/Q: back | R: open report in browser | ?: help | ↑/↓ PgUp/PgDn Home/End: scroll",
             curses.A_BOLD,
         )
         if refresh:
@@ -622,7 +622,8 @@ class Dashboard:
         if self.info_open:
             title = "Session info keys"
             commands = [
-                "W             Open report in browser",
+                "R             Open report in browser",
+                "W             Open destination workers in browser",
                 "I / Esc / Q   Return to the dashboard",
                 "",
                 "Up/Down       Scroll one line",
@@ -633,8 +634,11 @@ class Dashboard:
             title = "Permissions keys"
             commands = [
                 "C             Open Firefox CI client page in browser",
+                "R             Open report in browser",
+                "W             Open destination workers in browser",
+                "",
                 "A             Switch needed/full grants",
-                *([] if getattr(self.args, "view_only", False) else ["R             Recheck permissions"]),
+                *([] if getattr(self.args, "view_only", False) else ["K             Recheck permissions"]),
                 "P / Esc / Q   Return to the dashboard",
                 "",
                 "Up/Down       Scroll one line",
@@ -646,8 +650,8 @@ class Dashboard:
             commands = [
                 "O             Open selected task in browser",
                 "I / P         Open session info / permissions",
-                "W             Open report in browser",
-                "C             Open Firefox CI client page in browser",
+                "R             Open report in browser",
+                "W             Open destination workers in browser",
                 "",
                 "Tab           Switch task and log panes",
                 "Up/Down       Move or scroll one row",
@@ -656,7 +660,7 @@ class Dashboard:
             ]
             commands.append("")
             if getattr(self.args, "view_only", False):
-                commands.append("R             Resume monitoring")
+                commands.append("M             Resume monitoring")
             else:
                 commands.append("S             Toggle submissions")
                 if not getattr(self.args, "task_ids", []):
@@ -691,7 +695,7 @@ class Dashboard:
         style = self.colors.get(6 if viewing else 5, curses.A_REVERSE)
         if viewing:
             segments = [
-                ("VIEW ONLY | R: Resume monitoring", True),
+                ("VIEW ONLY | M: Resume monitoring", True),
                 (f" | Saved sample: {snapshot.get('sampled_at') or 'never'}", False),
             ]
         else:
@@ -724,6 +728,19 @@ class Dashboard:
 
     def permissions(self, snapshot):
         return snapshot.get("permissions") or permission_summary(snapshot.get("rows", []), self.args.queue)
+
+    def open_worker(self):
+        provisioner, worker_type = self.args.queue.split("/", 1)
+        url = (
+            "https://firefox-ci-tc.services.mozilla.com/provisioners/"
+            f"{quote(provisioner, safe='')}/worker-types/{quote(worker_type, safe='')}"
+            "?sortBy=Last%20Active&sortDirection=desc"
+        )
+        try:
+            opened = webbrowser.open(url)
+        except (OSError, webbrowser.Error):
+            opened = False
+        self.task_notice = "Destination worker pool opened in browser." if opened else f"Could not open browser: {url}"
 
     def open_client(self, url):
         try:
@@ -820,7 +837,7 @@ class Dashboard:
         line(
             height - 1,
             "P/Esc/Q: back | C: client page | A: needed/full | ?: help | "
-            + ("R: recheck" if not viewing else "saved view"),
+            + ("K: recheck" if not viewing else "saved view"),
             curses.A_BOLD,
         )
         if refresh:
