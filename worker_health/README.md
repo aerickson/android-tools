@@ -356,7 +356,7 @@ Both pane headers show the visible row range and total, with `↑ earlier` and
 - Tab switches between task and log panes; the focused pane is highlighted.
 - I opens session info with the start date, full source and destination pool
   names, complete session/report paths, and an invocation reflecting the current
-  settings. O opens the report in your browser. Scroll with Up/Down, Page Up/Page
+  settings. W opens the report in your browser. Scroll with Up/Down, Page Up/Page
   Down, or Home/End; I, Esc, or Q returns to the dashboard. Commands assume the
   `worker_health` project directory. Saved-view invocations stay read-only;
   live invocations resume the same session and preserve submission settings.

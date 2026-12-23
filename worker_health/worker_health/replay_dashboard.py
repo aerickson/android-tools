@@ -167,7 +167,7 @@ class Dashboard:
                 if self.info_open:
                     if key in (ord("i"), ord("I"), ord("q"), ord("Q"), 27):
                         self.info_open = False
-                    elif key in (ord("o"), ord("O")):
+                    elif key in (ord("w"), ord("W")):
                         path = report_path(self.args, self.get_snapshot())
                         if path:
                             threading.Thread(target=self.open_report, args=(path,), daemon=True).start()
@@ -516,7 +516,7 @@ class Dashboard:
             ("Session directory", heading),
             (session_path or "Not available", 0),
             ("", 0),
-            ("Report — O: open", heading),
+            ("Report — W: open", heading),
             (str(report_path(self.args, snapshot) or "Initializing"), 0),
             ("", 0),
             ("Invocation with current settings", heading),
@@ -544,7 +544,7 @@ class Dashboard:
             f"Lines {self.info_top + 1}–{min(len(lines), self.info_top + available)} of {len(lines)}",
             curses.A_DIM,
         )
-        line(height - 1, "I/Esc/Q: back | O: open report | ↑/↓ PgUp/PgDn Home/End: scroll", curses.A_BOLD)
+        line(height - 1, "I/Esc/Q: back | W: open report | ↑/↓ PgUp/PgDn Home/End: scroll", curses.A_BOLD)
         screen.refresh()
 
     def draw_action_bar(self, screen, snapshot, y, width):

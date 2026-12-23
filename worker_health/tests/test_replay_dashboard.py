@@ -119,7 +119,7 @@ def test_session_info_navigation_and_open_report(mocker, tmp_path):
     mocker.patch("curses.has_colors", return_value=False)
     screen = mocker.Mock()
     screen.getmaxyx.return_value = (20, 80)
-    screen.getch.side_effect = [ord("i"), ord("s"), ord("f"), ord("o"), curses.KEY_END, 27, ord("q")]
+    screen.getch.side_effect = [ord("i"), ord("s"), ord("f"), ord("o"), ord("w"), curses.KEY_END, 27, ord("q")]
     view.screen(screen)
     browser.assert_called_once_with(session.report_path.as_uri())
     assert view.info_top == view.info_limit > 0
