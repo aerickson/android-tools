@@ -353,6 +353,7 @@ scrolling. Scheduling and API calls run independently of keyboard navigation.
 Both pane headers show the visible row range and total, with `↑ earlier` and
 `↓ more` when content is offscreen. Log positions refer to the retained buffer.
 
+- `?` opens a key-command popup for the current screen; `?`, Esc, or Q closes it.
 - Tab switches between task and log panes; the focused pane is highlighted.
 - I opens session info with the start date, full source and destination pool
   names, complete session/report paths, and an invocation reflecting the current

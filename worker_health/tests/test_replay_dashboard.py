@@ -524,3 +524,37 @@ def test_targeted_dashboard_cannot_change_fixed_batch_policy(mocker):
     assert not args.exit_on_full_coverage
     assert args.successes_per_type == 1
     assert args.attempts_per_target == 3
+
+
+def test_help_popup_preserves_current_screen_and_ignores_actions(mocker):
+    for opening_key, screen_attr, expected in (
+        (None, None, "Dashboard keys"),
+        ("i", "info_open", "Session info keys"),
+        ("p", "permissions_open", "Permissions keys"),
+    ):
+        args = SimpleNamespace(from_pool="source/pool", queue="dest/pool", submissions_enabled=False)
+        view = Dashboard(args, LogBuffer(), dict, threading.Event(), threading.Event())
+        mocker.patch("curses.curs_set")
+        mocker.patch("curses.has_colors", return_value=False)
+        screen = mocker.Mock()
+        screen.getmaxyx.return_value = (16, 80)
+        keys = [ord(opening_key)] if opening_key else []
+        keys += (
+            [ord("?"), ord("s"), ord("q"), 27, ord("q")] if opening_key else [ord("?"), ord("s"), ord("q"), ord("q")]
+        )
+        iterator = iter(keys)
+
+        def getch():
+            key = next(iterator)
+            if key == ord("s"):
+                assert view.help_open
+                if screen_attr:
+                    assert getattr(view, screen_attr)
+                assert any(expected in str(call) for call in screen.addnstr.call_args_list)
+            return key
+
+        screen.getch.side_effect = getch
+        view.screen(screen)
+        assert not args.submissions_enabled
+        assert not view.help_open
+        assert view.stop.is_set()

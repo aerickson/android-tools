@@ -130,6 +130,7 @@ class Dashboard:
         self.recheck_previous = None
         self.client_notice = ""
         self.info_open = False
+        self.help_open = False
         self.info_top = 0
         self.info_limit = 0
         self.report_notice = ""
@@ -164,6 +165,20 @@ class Dashboard:
             try:
                 self.draw(screen)
                 key = screen.getch()
+                if self.help_open:
+                    if key in (ord("?"), ord("q"), ord("Q"), 27):
+                        self.help_open = False
+                    elif key == 3:
+                        self.stop.set()
+                        if getattr(self.args, "replay_wake", None):
+                            self.args.replay_wake.set()
+                        return
+                    if self.done.is_set():
+                        return
+                    continue
+                if key == ord("?"):
+                    self.help_open = True
+                    continue
                 if self.info_open:
                     if key in (ord("i"), ord("I"), ord("q"), ord("Q"), 27):
                         self.info_open = False
@@ -355,6 +370,9 @@ class Dashboard:
             screen.refresh()
             return
         snapshot = self.get_snapshot()
+        if self.help_open:
+            self.draw_help(screen, line, height, width)
+            return
         if self.info_open:
             self.draw_info(screen, snapshot, line, height, width)
             return
@@ -454,7 +472,7 @@ class Dashboard:
             frame = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[int(time.monotonic() * 10) % 10]
             message = f"{frame} {message}"
         line(height - 3, message, self.colors.get(3, 0))
-        line(height - 1, "O: open task | I: info | P: permissions | Tab: pane | ↑/↓ PgUp/PgDn | Q: stop", curses.A_DIM)
+        line(height - 1, "O: open task | I: info | P: permissions | Tab: pane | ?: help | Q: stop", curses.A_DIM)
         screen.refresh()
 
     def activity_label(self, snapshot):
@@ -544,7 +562,62 @@ class Dashboard:
             f"Lines {self.info_top + 1}–{min(len(lines), self.info_top + available)} of {len(lines)}",
             curses.A_DIM,
         )
-        line(height - 1, "I/Esc/Q: back | W: open report | ↑/↓ PgUp/PgDn Home/End: scroll", curses.A_BOLD)
+        line(height - 1, "I/Esc/Q: back | W: open report | ?: help | ↑/↓ PgUp/PgDn Home/End: scroll", curses.A_BOLD)
+        screen.refresh()
+
+    def draw_help(self, screen, line, height, width):
+        """Show shortcuts for the screen underneath without changing its state."""
+        if self.info_open:
+            title = "Session info keys"
+            commands = [
+                "W             Open the web report",
+                "I / Esc / Q   Return to the dashboard",
+                "Up/Down       Scroll one line",
+                "PgUp/PgDn     Scroll one page (also Left/Right)",
+                "Home/End      Jump to the start or end",
+            ]
+        elif self.permissions_open:
+            title = "Permissions keys"
+            commands = [
+                "O             Open the Firefox CI client page",
+                "A             Switch needed/full grants",
+                *([] if getattr(self.args, "view_only", False) else ["R             Recheck permissions"]),
+                "P / Esc / Q   Return to the dashboard",
+                "Up/Down       Scroll one line",
+                "PgUp/PgDn     Scroll one page (also Left/Right)",
+                "Home/End      Jump to the start or end",
+            ]
+        else:
+            title = "Dashboard keys"
+            commands = [
+                "O             Open the selected task",
+                "I / P         Open session info / permissions",
+                "Tab           Switch task and log panes",
+                "Up/Down       Move or scroll one row",
+                "PgUp/PgDn     Move one page (also Left/Right)",
+                "Home/End      Jump to the start or end",
+            ]
+            if getattr(self.args, "view_only", False):
+                commands.append("R             Resume monitoring")
+            else:
+                commands.append("S             Toggle submissions")
+                if not getattr(self.args, "task_ids", []):
+                    commands.extend(
+                        [
+                            "F / E         Toggle pause / exit on full coverage",
+                            "+             Raise successes per type",
+                        ],
+                    )
+            commands.append("Q / Ctrl+C    Stop monitoring")
+        commands.append("? / Esc / Q   Close this help")
+        box_width = min(width - 2, max(len(title) + 4, *(len(command) + 4 for command in commands)))
+        top = max(0, (height - len(commands) - 3) // 2)
+        left = max(0, (width - box_width) // 2)
+        line(top, "┌" + "─" * (box_width - 2) + "┐", curses.A_BOLD, x=left)
+        line(top + 1, "│ " + title.ljust(box_width - 4) + " │", curses.A_BOLD, x=left)
+        for offset, command in enumerate(commands, 2):
+            line(top + offset, "│ " + command.ljust(box_width - 4) + " │", x=left)
+        line(top + len(commands) + 2, "└" + "─" * (box_width - 2) + "┘", x=left)
         screen.refresh()
 
     def draw_action_bar(self, screen, snapshot, y, width):
@@ -680,7 +753,7 @@ class Dashboard:
         )
         line(
             height - 1,
-            "P/Esc/Q: back | O: client page | A: needed/full | ↑/↓ PgUp/PgDn | "
+            "P/Esc/Q: back | O: client page | A: needed/full | ?: help | "
             + ("R: recheck" if not viewing else "saved view"),
             curses.A_BOLD,
         )
