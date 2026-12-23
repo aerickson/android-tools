@@ -1,0 +1,11 @@
+#!/bin/bash
+#
+# list_uv_bins
+# Version: 1.0
+# Date: 2026-12-22
+
+set -e
+#set -x
+
+# Your code here
+uv run python -c 'import tomllib; print(*tomllib.load(open("pyproject.toml", "rb"))["project"]["scripts"], sep="\n")'
