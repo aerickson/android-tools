@@ -191,7 +191,7 @@ def test_permissions_opens_active_firefox_ci_client(mocker):
     mocker.patch("curses.has_colors", return_value=False)
     screen = mocker.Mock()
     screen.getmaxyx.return_value = (30, 120)
-    screen.getch.side_effect = [ord("p"), ord("o"), 27, ord("q")]
+    screen.getch.side_effect = [ord("p"), ord("c"), 27, ord("q")]
     view.screen(screen)
     browser.assert_called_once_with(
         "https://firefox-ci-tc.services.mozilla.com/auth/clients/"
@@ -586,7 +586,11 @@ def test_dashboard_help_lists_report_and_scrolls_in_small_terminal(mocker):
         key = next(keys)
         if key == curses.KEY_END:
             assert view.help_limit > 0
-            assert any("W             Open the web report" in str(call) for call in screen.addnstr.call_args_list)
+            assert any("W             Open report in browser" in str(call) for call in screen.addnstr.call_args_list)
+            assert any(
+                "C             Open Firefox CI client page in browser" in str(call)
+                for call in screen.addnstr.call_args_list
+            )
         if key == ord("?") and view.help_open:
             assert view.help_top == view.help_limit
             assert any("Raise successes" in str(call) for call in screen.addnstr.call_args_list)
@@ -612,3 +616,21 @@ def test_open_web_report_from_dashboard(mocker, tmp_path):
     screen.getch.side_effect = [ord("W"), ord("q")]
     view.screen(screen)
     browser.assert_called_once_with(session.report_path.as_uri())
+
+
+def test_open_client_page_from_dashboard(mocker):
+    args = SimpleNamespace(from_pool="source/pool", queue="dest/pool")
+    snapshot = {"permissions": permission_summary([], args.queue, client_id="client-id")}
+    view = Dashboard(args, LogBuffer(), lambda: snapshot, threading.Event(), threading.Event())
+    browser = mocker.patch("worker_health.replay_dashboard.webbrowser.open", return_value=True)
+    mocker.patch(
+        "worker_health.replay_dashboard.threading.Thread",
+        side_effect=lambda target, args, daemon: SimpleNamespace(start=lambda: target(*args)),
+    )
+    mocker.patch("curses.curs_set")
+    mocker.patch("curses.has_colors", return_value=False)
+    screen = mocker.Mock()
+    screen.getmaxyx.return_value = (20, 80)
+    screen.getch.side_effect = [ord("C"), ord("q")]
+    view.screen(screen)
+    browser.assert_called_once_with(snapshot["permissions"]["client_url"])

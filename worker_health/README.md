@@ -354,7 +354,7 @@ Both pane headers show the visible row range and total, with `↑ earlier` and
 `↓ more` when content is offscreen. Log positions refer to the retained buffer.
 
 - `?` opens a key-command popup for the current screen; `?`, Esc, or Q closes it.
-- W opens the web report directly from the dashboard.
+- W opens the web report and C opens the Firefox CI client page in your browser.
 - Tab switches between task and log panes; the focused pane is highlighted.
 - I opens session info with the start date, full source and destination pool
   names, complete session/report paths, and an invocation reflecting the current
@@ -366,7 +366,7 @@ Both pane headers show the visible row range and total, with `↑ earlier` and
   and a compact start date plus I shortcut above the colored action bar.
 - P opens permissions: blocked workload count, exact missing scopes and affected
   workloads, suggested grants, and a link to the current Taskcluster client
-  (or the clients page when its ID is unavailable). O opens that Firefox CI
+  (or the clients page when its ID is unavailable). C opens that Firefox CI
   page in your browser. Missing scopes are red, suggested grants green, headings
   and links cyan, and warnings yellow. A switches between currently
   needed grants and the full recommended setup. Suggestions use the known
