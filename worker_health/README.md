@@ -354,9 +354,9 @@ validated before submission; saving a definition does not extend input lifetimes
 
 The live table shows active workers, outstanding tasks, and per-type successes,
 attempts, and readiness. Rows are green for `passed`, red for `unsuccessful`,
-cyan for `awaiting result`, or dim for `untested`. A running task is always cyan,
-while its Coverage and Status text still shows the previous outcome and current
-state. A passed type can still be ready to run again. In-flight rows show running or queued status and an Elapsed column:
+cyan for `awaiting result`, or dim for `untested`. Running tasks are cyan and
+queued tasks yellow regardless of previous results; Coverage and Status text
+still shows the previous outcome and current state. A passed type can still be ready to run again. In-flight rows show running or queued status and an Elapsed column:
 running time uses the current run's actual start timestamp, while queued time
 is measured from submission. Timers update between API polls, and restarting
 recovers running start timestamps from Taskcluster.

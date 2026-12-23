@@ -658,7 +658,7 @@ def test_manual_retry_key_queues_selected_failure_without_enabling_submissions(m
     assert args.replay_wake.is_set() and not args.submissions_enabled
 
 
-def test_running_rows_are_cyan_regardless_of_coverage(mocker):
+def test_running_and_queued_rows_override_coverage_colors(mocker):
     args = SimpleNamespace(from_pool="source/pool", queue="target/pool")
     rows = [
         {
@@ -673,12 +673,14 @@ def test_running_rows_are_cyan_regardless_of_coverage(mocker):
         for name, coverage, status in (
             ("running-passed", "passed", "running"),
             ("running-failed", "unsuccessful", "running"),
+            ("queued-passed", "passed", "queued"),
+            ("queued-failed", "unsuccessful", "queued"),
             ("idle-passed", "passed", "ready"),
             ("idle-failed", "unsuccessful", "ready"),
         )
     ]
     view = Dashboard(args, LogBuffer(), lambda: {"rows": rows}, threading.Event(), threading.Event())
-    view.colors = {1: 1, 2: 2, 3: 3}
+    view.colors = {1: 1, 2: 2, 3: 3, 4: 4}
     view.focus = 1
     screen = mocker.Mock()
     screen.getmaxyx.return_value = (30, 160)
@@ -689,4 +691,11 @@ def test_running_rows_are_cyan_regardless_of_coverage(mocker):
         for row in rows:
             if row["name"] in text:
                 styles[row["name"]] = style & 0xFF
-    assert styles == {"running-passed": 3, "running-failed": 3, "idle-passed": 1, "idle-failed": 2}
+    assert styles == {
+        "running-passed": 3,
+        "running-failed": 3,
+        "queued-passed": 4,
+        "queued-failed": 4,
+        "idle-passed": 1,
+        "idle-failed": 2,
+    }

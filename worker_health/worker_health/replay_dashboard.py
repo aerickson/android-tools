@@ -489,6 +489,8 @@ class Dashboard:
             color = (
                 3
                 if row["status"] == "running"
+                else 4
+                if row["status"] == "queued"
                 else {"passed": 1, "unsuccessful": 2, "awaiting result": 3}.get(row["coverage"], 0)
             )
             style = self.colors.get(color, 0)
